@@ -1,16 +1,6 @@
 import { Tabs, Tab, TabList, TabPanels, TabPanel, Header, HeaderName, Button } from '@carbon/react'
 import { Settings } from '@carbon/icons-react'
-
-function ReadingTab() {
-  return (
-    <section>
-      <h2 className="cds--productive-heading-02">Reading &amp; Display</h2>
-      <p className="cds--body-short-01" style={{ marginTop: '8px', color: '#57606a' }}>
-        TTS, font, contrast, and summarisation controls coming soon.
-      </p>
-    </section>
-  )
-}
+import ReadingTab from './tabs/ReadingTab'
 
 function VoiceTab() {
   return (
