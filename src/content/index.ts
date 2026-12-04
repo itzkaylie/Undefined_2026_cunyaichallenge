@@ -1,6 +1,6 @@
-// AccessCUNY content script entry point
+// AccessiBob content script entry point
 // Loaded on every page at document_idle
 
-console.log('AccessCUNY loaded')
+console.log('AccessiBob loaded')
 
 export {}

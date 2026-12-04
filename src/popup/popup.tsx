@@ -59,7 +59,7 @@ export default function Popup() {
     <div style={styles.container}>
       {/* Header */}
       <header style={styles.header}>
-        <span style={styles.logo}>AccessCUNY</span>
+        <span style={styles.logo}>AccessiBob</span>
       </header>
 
       {/* Tab bar */}

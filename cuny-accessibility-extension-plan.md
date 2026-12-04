@@ -2,7 +2,7 @@
 
 ## Top-Level Overview
 
-Build a Chrome extension called **AccessCUNY** that lets any CUNY student customize how they read, watch, and navigate campus websites. Preferences are stored in Chrome sync storage and optionally in a cloud profile so a trusted helper can configure the extension on the student's behalf. The extension injects a content script into every page to apply accessibility transformations in real time.
+Build a Chrome extension called **AccessiBob** that lets any CUNY student customize how they read, watch, and navigate campus websites. Preferences are stored in Chrome sync storage and optionally in a cloud profile so a trusted helper can configure the extension on the student's behalf. The extension injects a content script into every page to apply accessibility transformations in real time.
 
 **Tech stack:**
 - Chrome Extension Manifest V3
@@ -51,7 +51,7 @@ Set up the Vite + React + TypeScript project configured as a Manifest V3 Chrome 
 2. Install `vite-plugin-chrome-extension` (or `@crxjs/vite-plugin`) to handle manifest bundling
 3. Write `manifest.json` — declare `activeTab`, `storage`, `tabs`, `scripting`, `camera`, `microphone` permissions; register popup, options page, background SW, and content script
 4. Create `src/popup/Popup.tsx` — placeholder with four nav tabs (Reading, Voice, Video, Camera)
-5. Create `src/content/index.ts` — entry point for the content script; logs `AccessCUNY loaded`
+5. Create `src/content/index.ts` — entry point for the content script; logs `AccessiBob loaded`
 6. Create `src/background/index.ts` — service worker; listens for `chrome.runtime.onInstalled`
 7. Verify `npm run build` and load `dist/` as an unpacked extension in Chrome
 

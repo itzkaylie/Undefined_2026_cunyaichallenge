@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "AccessCUNY",
+  "name": "AccessiBob",
   "version": "0.1.0",
   "description": "Accessibility tools for CUNY students — TTS, voice navigation, video captions, and hands-free camera controls.",
   "icons": {
@@ -10,7 +10,7 @@
   },
   "action": {
     "default_popup": "src/popup/index.html",
-    "default_title": "AccessCUNY"
+    "default_title": "AccessiBob"
   },
   "options_page": "src/options/index.html",
   "background": {
