@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AccessiBob — Accessibility Tools for CUNY Students</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --blue: #003B71;
+      --yellow: #FFC72C;
+      --white: #ffffff;
+      --bg: #f7f8fa;
+      --text: #1f2328;
+      --muted: #57606a;
+      --border: #e5e7eb;
+      --radius: 8px;
+    }
+
+    body {
+      font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
+      font-size: 16px;
+      line-height: 1.6;
+      color: var(--text);
+      background: var(--white);
+    }
+
+    /* NAV */
+    nav {
+      background: var(--blue);
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 56px;
+    }
+    .nav-logo {
+      color: var(--white);
+      font-weight: 700;
+      font-size: 20px;
+      letter-spacing: 0.3px;
+      text-decoration: none;
+    }
+    .nav-logo span {
+      color: var(--yellow);
+    }
+    .nav-badge {
+      background: var(--yellow);
+      color: var(--blue);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 20px;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+    }
+
+    /* HERO */
+    .hero {
+      background: var(--blue);
+      color: var(--white);
+      padding: 72px 24px 80px;
+      text-align: center;
+    }
+    .hero h1 {
+      font-size: clamp(28px, 5vw, 48px);
+      font-weight: 700;
+      line-height: 1.2;
+      max-width: 680px;
+      margin: 0 auto 16px;
+    }
+    .hero h1 span { color: var(--yellow); }
+    .hero p {
+      font-size: 18px;
+      max-width: 560px;
+      margin: 0 auto 32px;
+      opacity: 0.88;
+    }
+    .hero-buttons {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    .btn {
+      display: inline-block;
+      padding: 12px 28px;
+      border-radius: var(--radius);
+      font-size: 15px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      border: 2px solid transparent;
+      transition: opacity 0.15s;
+    }
+    .btn:hover { opacity: 0.85; }
+    .btn-primary { background: var(--yellow); color: var(--blue); }
+    .btn-outline { border-color: var(--white); color: var(--white); background: transparent; }
+
+    /* STATS STRIP */
+    .stats {
+      background: var(--bg);
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      padding: 28px 24px;
+      display: flex;
+      justify-content: center;
+      gap: 48px;
+      flex-wrap: wrap;
+      text-align: center;
+    }
+    .stat-number {
+      font-size: 28px;
+      font-weight: 700;
+      color: var(--blue);
+    }
+    .stat-label {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* SECTION */
+    section {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 64px 24px;
+    }
+    section h2 {
+      font-size: 26px;
+      font-weight: 700;
+      color: var(--blue);
+      margin-bottom: 8px;
+    }
+    section .section-sub {
+      color: var(--muted);
+      font-size: 15px;
+      margin-bottom: 36px;
+    }
+
+    /* FEATURE CARDS */
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 20px;
+    }
+    .card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px 20px;
+    }
+    .card-icon {
+      font-size: 28px;
+      margin-bottom: 12px;
+    }
+    .card h3 {
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 8px;
+      color: var(--blue);
+    }
+    .card p {
+      font-size: 14px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    /* HOW IT WORKS */
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 20px;
+      counter-reset: steps;
+    }
+    .step {
+      position: relative;
+      padding: 24px 20px 24px 56px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+    .step::before {
+      counter-increment: steps;
+      content: counter(steps);
+      position: absolute;
+      left: 16px;
+      top: 24px;
+      width: 28px;
+      height: 28px;
+      background: var(--blue);
+      color: var(--white);
+      border-radius: 50%;
+      font-size: 13px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .step h3 { font-size: 14px; font-weight: 700; margin-bottom: 6px; }
+    .step p { font-size: 13px; color: var(--muted); line-height: 1.5; }
+
+    /* WHO IT HELPS */
+    .pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 24px;
+    }
+    .pill {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 6px 16px;
+      font-size: 14px;
+      font-weight: 500;
+    }
+    .pill-blue { background: var(--blue); color: var(--white); border-color: var(--blue); }
+
+    /* IBM BADGE */
+    .ibm-strip {
+      background: var(--bg);
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      padding: 20px 24px;
+      text-align: center;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    .ibm-strip strong { color: var(--text); }
+
+    /* INSTALL */
+    .install-section {
+      background: var(--blue);
+      color: var(--white);
+      text-align: center;
+      padding: 64px 24px;
+    }
+    .install-section h2 { color: var(--white); margin-bottom: 12px; }
+    .install-section p { opacity: 0.88; max-width: 500px; margin: 0 auto 28px; font-size: 15px; }
+
+    .install-steps {
+      display: flex;
+      justify-content: center;
+      gap: 0;
+      flex-wrap: wrap;
+      max-width: 700px;
+      margin: 0 auto 32px;
+      text-align: left;
+    }
+    .install-step {
+      flex: 1;
+      min-width: 160px;
+      padding: 16px;
+      position: relative;
+    }
+    .install-step-num {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      opacity: 0.6;
+      margin-bottom: 6px;
+    }
+    .install-step p { font-size: 14px; opacity: 0.9; margin: 0; }
+
+    /* FOOTER */
+    footer {
+      background: var(--blue);
+      border-top: 1px solid rgba(255,255,255,0.1);
+      padding: 24px;
+      text-align: center;
+      color: rgba(255,255,255,0.6);
+      font-size: 13px;
+    }
+    footer a { color: var(--yellow); text-decoration: none; }
+  </style>
+</head>
+<body>
+
+  <!-- NAV -->
+  <nav>
+    <a href="#" class="nav-logo">Accessi<span>Bob</span></a>
+    <span class="nav-badge">CUNY AI Challenge 2026</span>
+  </nav>
+
+  <!-- HERO -->
+  <div class="hero">
+    <h1>Accessibility tools for every <span>CUNY student</span></h1>
+    <p>AccessiBob is a free Chrome extension that lets you customize how you read, watch, and navigate any website — set it up once, and it works everywhere.</p>
+    <div class="hero-buttons">
+      <a href="https://github.com/itzkaylie/Undefined_2026_cunyaichallenge" class="btn btn-primary">View on GitHub</a>
+      <a href="#how-it-works" class="btn btn-outline">See how it works</a>
+    </div>
+  </div>
+
+  <!-- STATS -->
+  <div class="stats">
+    <div>
+      <div class="stat-number">9,000+</div>
+      <div class="stat-label">CUNY students with disabilities</div>
+    </div>
+    <div>
+      <div class="stat-number">4</div>
+      <div class="stat-label">Disability categories supported</div>
+    </div>
+    <div>
+      <div class="stat-number">1</div>
+      <div class="stat-label">Extension, any website</div>
+    </div>
+  </div>
+
+  <!-- FEATURES -->
+  <section>
+    <h2>Everything you need, built in</h2>
+    <p class="section-sub">AccessiBob covers all four major disability categories identified by CUNY Accessibility.</p>
+    <div class="cards">
+      <div class="card">
+        <div class="card-icon">👁️</div>
+        <h3>Reading &amp; Display</h3>
+        <p>Read text aloud, adjust font size and contrast, choose a dyslexia-friendly font, or simplify a cluttered page.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">🎙️</div>
+        <h3>Voice Navigation</h3>
+        <p>Say "scroll down", "click Sign In", or "go back" — and dictate text into any input field hands-free.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">🎬</div>
+        <h3>Video Accessibility</h3>
+        <p>Enable captions in your preferred language, read a full transcript, or watch an ASL-interpreted version.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">📷</div>
+        <h3>Hands-Free Camera</h3>
+        <p>Control a cursor with head movement, trigger clicks with a blink, and type with an on-screen keyboard.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- AI ONBOARDING HIGHLIGHT -->
+  <div style="background: var(--bg); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);">
+    <section style="padding-top: 48px; padding-bottom: 48px;">
+      <h2>AI sets it up for you</h2>
+      <p class="section-sub">Powered by IBM watsonx — you describe your needs, the AI recommends exactly which features to turn on.</p>
+      <div class="cards">
+        <div class="card" style="background: white;">
+          <div class="card-icon">✅</div>
+          <h3>Tell us about yourself</h3>
+          <p>Tick what applies — vision, hearing, motor, or cognitive — or just type it in your own words.</p>
+        </div>
+        <div class="card" style="background: white;">
+          <div class="card-icon">🤖</div>
+          <h3>AI recommends settings</h3>
+          <p>AccessiBob sends your input to watsonx and gets back a personalized accessibility profile.</p>
+        </div>
+        <div class="card" style="background: white;">
+          <div class="card-icon">🎛️</div>
+          <h3>Review and confirm</h3>
+          <p>See exactly what will be turned on. Accept everything or adjust individual settings before saving.</p>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- HOW IT WORKS -->
+  <section id="how-it-works">
+    <h2>How it works</h2>
+    <p class="section-sub">Install once. Your settings follow you to every site you visit.</p>
+    <div class="steps">
+      <div class="step">
+        <h3>Install the extension</h3>
+        <p>Download from GitHub and load it in Chrome — no account required.</p>
+      </div>
+      <div class="step">
+        <h3>Complete onboarding</h3>
+        <p>Tell AccessiBob about your needs. The AI recommends a starting profile in seconds.</p>
+      </div>
+      <div class="step">
+        <h3>Browse any site</h3>
+        <p>Your preferences are automatically applied to every page you visit — including CUNY websites.</p>
+      </div>
+      <div class="step">
+        <h3>Adjust anytime</h3>
+        <p>Click the extension icon to tweak settings, share your profile, or redo setup.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- WHO IT HELPS -->
+  <div style="background: var(--bg); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);">
+    <section style="padding-top: 48px; padding-bottom: 48px;">
+      <h2>Who it helps</h2>
+      <p class="section-sub">AccessiBob is designed around the four disability types in CUNY's accessibility guidelines.</p>
+      <div class="pills">
+        <span class="pill pill-blue">Blind &amp; low vision</span>
+        <span class="pill pill-blue">Deaf &amp; hard of hearing</span>
+        <span class="pill pill-blue">Limited motor control</span>
+        <span class="pill pill-blue">Cognitive &amp; reading disabilities</span>
+        <span class="pill">Dyslexia</span>
+        <span class="pill">ADHD</span>
+        <span class="pill">Tremor / limited hand use</span>
+        <span class="pill">Anyone who wants a better reading experience</span>
+      </div>
+    </section>
+  </div>
+
+  <!-- IBM BADGE -->
+  <div class="ibm-strip">
+    Built with <strong>IBM watsonx</strong> for the <strong>CUNY AI Innovation Challenge 2026</strong> · Team Undefined
+  </div>
+
+  <!-- INSTALL CTA -->
+  <div class="install-section">
+    <h2>Install AccessiBob</h2>
+    <p>Free, open source, and built for CUNY students. No account needed to get started.</p>
+    <div class="install-steps">
+      <div class="install-step">
+        <div class="install-step-num">Step 1</div>
+        <p>Download the zip from GitHub releases</p>
+      </div>
+      <div class="install-step">
+        <div class="install-step-num">Step 2</div>
+        <p>Open <strong>chrome://extensions</strong> and enable Developer mode</p>
+      </div>
+      <div class="install-step">
+        <div class="install-step-num">Step 3</div>
+        <p>Click "Load unpacked" and select the downloaded folder</p>
+      </div>
+    </div>
+    <a href="https://github.com/itzkaylie/Undefined_2026_cunyaichallenge" class="btn btn-primary">View on GitHub →</a>
+  </div>
+
+  <!-- FOOTER -->
+  <footer>
+    <p>AccessiBob · CUNY AI Innovation Challenge 2026 · Team Undefined</p>
+    <p style="margin-top: 6px;">
+      <a href="https://github.com/itzkaylie/Undefined_2026_cunyaichallenge">GitHub</a>
+      &nbsp;·&nbsp;
+      <a href="https://www.cuny.edu/accessibility">CUNY Accessibility</a>
+    </p>
+  </footer>
+
+</body>
+</html>
