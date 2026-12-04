@@ -64,7 +64,7 @@ Set up the Vite + React + TypeScript project configured as a Manifest V3 Chrome 
 
 ### Sub-Task 2 — Preferences Store & Sync
 
-**Status:** `[ ] pending`
+**Status:** `[x] done`
 
 **Intent:**
 Define a typed preferences schema and a React context/hook that reads and writes to `chrome.storage.sync`. This shared layer is used by every feature sub-task so preferences persist across sites and Chrome installs.
@@ -92,7 +92,7 @@ Define a typed preferences schema and a React context/hook that reads and writes
 
 ### Sub-Task 2.5 — AI Onboarding & Profile Recommendation
 
-**Status:** `[ ] pending`
+**Status:** `[x] done`
 
 **Intent:**
 On first install, show a one-time onboarding screen where the student describes their accessibility needs — either by ticking checkboxes or typing freely. Send that input to watsonx, which returns a recommended `UserPreferences` object. Show the student exactly what will be turned on, let them adjust, then save. This is the core AI feature of the challenge submission — it removes the burden of self-configuration from students who may not know which settings help them.
