@@ -1,0 +1,50 @@
+{
+  "manifest_version": 3,
+  "name": "AccessCUNY",
+  "version": "0.1.0",
+  "description": "Accessibility tools for CUNY students — TTS, voice navigation, video captions, and hands-free camera controls.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_popup": "src/popup/index.html",
+    "default_title": "AccessCUNY"
+  },
+  "options_page": "src/options/index.html",
+  "background": {
+    "service_worker": "src/background/index.ts",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["src/content/index.ts"],
+      "run_at": "document_idle"
+    }
+  ],
+  "permissions": [
+    "activeTab",
+    "storage",
+    "tabs",
+    "scripting"
+  ],
+  "optional_permissions": [
+    "camera",
+    "microphone"
+  ],
+  "host_permissions": [
+    "https://us-south.ml.cloud.ibm.com/*",
+    "https://api.us-south.speech-to-text.watson.cloud.ibm.com/*"
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["assets/*"],
+      "matches": ["<all_urls>"]
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  }
+}
