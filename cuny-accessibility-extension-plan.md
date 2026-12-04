@@ -175,7 +175,7 @@ Build a minimal Node/Express API that stores a user's preferences by a shareable
 
 ### Sub-Task 4 — Reading & Display Features
 
-**Status:** `[ ] pending`
+**Status:** `[x] done`
 
 **Intent:**
 Implement the content-script side of all reading and display options: text-to-speech, font control, contrast toggle, text size scaling, page simplification, and watsonx-powered summarization.
