@@ -1,4 +1,3 @@
-import '@carbon/react/index.scss'
 import { Tabs, Tab, TabList, TabPanels, TabPanel, Header, HeaderName, Button } from '@carbon/react'
 import { Settings } from '@carbon/icons-react'
 

@@ -87,6 +87,62 @@ Define a typed preferences schema and a React context/hook that reads and writes
 - `chrome.storage.sync` has a 100 KB total quota and 8 KB per key — keep the preferences object flat or split into sub-keys if needed
 - The content script cannot import from the React context directly; it uses `chrome.storage.sync.get` and the `onChanged` event
 
+
+---
+
+### Sub-Task 2.5 — AI Onboarding & Profile Recommendation
+
+**Status:** `[ ] pending`
+
+**Intent:**
+On first install, show a one-time onboarding screen where the student describes their accessibility needs — either by ticking checkboxes or typing freely. Send that input to watsonx, which returns a recommended `UserPreferences` object. Show the student exactly what will be turned on, let them adjust, then save. This is the core AI feature of the challenge submission — it removes the burden of self-configuration from students who may not know which settings help them.
+
+**Expected Outcomes:**
+- On first install, the popup opens to an onboarding screen instead of the normal tabs
+- The student can choose from four disability-category checkboxes (Visual, Hearing, Motor, Cognitive) and/or type a free-text description
+- Submitting sends the input to watsonx.ai and shows a loading state
+- The result screen shows a plain-English summary of recommended settings with individual toggles to accept/reject each one
+- Clicking "Save my settings" writes the accepted recommendations to `UserPreferences` and transitions to the normal popup
+- A "Redo setup" button in the Options page re-runs onboarding at any time
+- If watsonx is unavailable or the API key is not set, the student is shown sensible defaults and can configure manually
+
+**The watsonx prompt:**
+```
+You are an accessibility assistant helping a CUNY student set up a browser extension called AccessiBob.
+The student has described their accessibility needs as follows:
+"{userInput}"
+
+Based on this, return ONLY a valid JSON object (no explanation, no markdown) with the following structure:
+{
+  "reading": { "ttsEnabled": boolean, "fontSize": number (14-28), "contrast": "normal"|"high"|"dark", "simplifyEnabled": boolean },
+  "voice": { "commandsEnabled": boolean, "dictationEnabled": boolean },
+  "video": { "captionsEnabled": boolean, "transcriptEnabled": boolean },
+  "camera": { "enabled": boolean },
+  "summary": "One sentence explaining what you turned on and why."
+}
+```
+
+**Todo List:**
+1. Create `src/shared/onboarding.ts` — export `hasCompletedOnboarding(): Promise<boolean>` using `chrome.storage.local`; export `markOnboardingComplete()` 
+2. In the background service worker `onInstalled` handler, set `onboardingComplete: false` in `chrome.storage.local`
+3. Create `src/popup/Onboarding.tsx` — Carbon-styled screen with:
+   - Four `Checkbox` components: "I have vision difficulties", "I have hearing difficulties", "I have limited mobility", "I have cognitive/reading difficulties"
+   - A `TextArea` for free-text ("Anything else you'd like to tell us?")
+   - A `Button` to submit; a "Skip and configure manually" link
+4. Create `src/shared/watsonxRecommend.ts` — `getRecommendation(input: string): Promise<UserPreferences & { summary: string }>` that calls the watsonx.ai `/ml/v1/text/generation` endpoint with the prompt above; parses the JSON response; falls back to `DEFAULT_PREFERENCES` on error
+5. Create `src/popup/Recommendation.tsx` — result screen showing the `summary` sentence and a list of recommended settings as Carbon `Toggle` components (each pre-checked per AI output); "Save my settings" button calls `setPreferences` and `markOnboardingComplete`
+6. Update `src/popup/main.tsx` (or the popup entry point) — on mount, check `hasCompletedOnboarding()`; if false, render `<Onboarding />`; after save, render `<Popup />`
+7. Add "Redo setup" button in `src/options/Options.tsx` that calls `chrome.storage.local.remove('onboardingComplete')` and opens the popup
+
+**Relevant Context:**
+- watsonx.ai text generation endpoint: `POST https://us-south.ml.cloud.ibm.com/ml/v1/text/generation?version=2023-05-29`
+- Required headers: `Authorization: Bearer {IAM_token}`, `Content-Type: application/json`
+- The IAM token is obtained by exchanging the API key at `https://iam.cloud.ibm.com/identity/token`
+- Store the watsonx API key in `chrome.storage.local` (set via Options page) — never hardcode it
+- If the JSON parse fails, log the error and fall back to mapping checkbox selections to `DEFAULT_PREFERENCES` manually (vision → tts + high contrast; hearing → captions; motor → voice commands; cognitive → simplify + larger font)
+- The onboarding screen should also work for users who cannot type — the checkboxes alone are sufficient to generate a recommendation
+
+
 ---
 
 ### Sub-Task 3 — Cloud Profile API & Trusted-Helper Web Page
