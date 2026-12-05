@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AccessiBob — Use any website without your hands</title>
+  <meta name="description" content="AccessiBob is a free Chrome extension for students with motor disabilities: move the cursor with your head, click by raising your eyebrows, and talk to the page." />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --blue: #003B71;
+      --blue-dark: #00264a;
+      --yellow: #FFC72C;
+      --white: #ffffff;
+      --bg: #f7f8fa;
+      --text: #1f2328;
+      --muted: #57606a;
+      --border: #e5e7eb;
+      --radius: 8px;
+    }
+
+    body {
+      font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
+      font-size: 16px;
+      line-height: 1.6;
+      color: var(--text);
+      background: var(--white);
+    }
+
+    /* Keyboard users always see where they are */
+    :focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; border-radius: 4px; }
+    .skip {
+      position: absolute; left: 12px; top: -48px; z-index: 10;
+      background: var(--yellow); color: var(--blue); padding: 10px 16px; border-radius: var(--radius);
+      font-weight: 700; text-decoration: none;
+    }
+    .skip:focus { top: 12px; }
+
+    /* NAV */
+    nav {
+      background: var(--blue);
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 56px;
+      gap: 16px;
+    }
+    .nav-logo { color: var(--white); font-weight: 700; font-size: 20px; letter-spacing: 0.3px; text-decoration: none; }
+    .nav-logo span { color: var(--yellow); }
+    .nav-links { display: flex; gap: 20px; align-items: center; }
+    .nav-links a { color: var(--white); text-decoration: none; font-size: 14px; opacity: 0.9; }
+    .nav-links a:hover { opacity: 1; text-decoration: underline; }
+    .nav-badge {
+      background: var(--yellow); color: var(--blue); font-size: 11px; font-weight: 700;
+      padding: 3px 10px; border-radius: 20px; letter-spacing: 0.5px; text-transform: uppercase; white-space: nowrap;
+    }
+    @media (max-width: 700px) { .nav-links a { display: none; } }
+
+    /* HERO */
+    .hero {
+      background: var(--blue);
+      color: var(--white);
+      padding: 64px 24px 72px;
+    }
+    .hero-inner {
+      max-width: 1040px; margin: 0 auto;
+      display: grid; grid-template-columns: 1.1fr 1fr; gap: 48px; align-items: center;
+    }
+    @media (max-width: 860px) { .hero-inner { grid-template-columns: 1fr; text-align: center; } .hero-buttons { justify-content: center; } }
+    .hero h1 { font-size: clamp(30px, 5vw, 50px); font-weight: 700; line-height: 1.15; margin-bottom: 16px; }
+    .hero h1 span { color: var(--yellow); }
+    .hero p { font-size: 18px; opacity: 0.9; margin-bottom: 28px; max-width: 520px; }
+    @media (max-width: 860px) { .hero p { margin-left: auto; margin-right: auto; } }
+    .hero-buttons { display: flex; gap: 12px; flex-wrap: wrap; }
+    .btn {
+      display: inline-block; padding: 12px 28px; border-radius: var(--radius); font-size: 15px; font-weight: 600;
+      text-decoration: none; cursor: pointer; border: 2px solid transparent; transition: opacity 0.15s;
+    }
+    .btn:hover { opacity: 0.85; }
+    .btn-primary { background: var(--yellow); color: var(--blue); }
+    .btn-outline { border-color: var(--white); color: var(--white); background: transparent; }
+
+    /* Hero illustration: a head cursor gliding to a button and snapping to it */
+    .mock {
+      background: var(--white); border-radius: 12px; box-shadow: 0 12px 40px rgba(0,0,0,.35);
+      overflow: hidden; color: var(--text); text-align: left;
+    }
+    .mock-bar { background: #e9edf2; height: 30px; display: flex; align-items: center; gap: 6px; padding: 0 12px; }
+    .mock-bar i { width: 10px; height: 10px; border-radius: 50%; background: #c4cbd4; display: block; }
+    .mock-body { position: relative; padding: 20px 22px 26px; height: 250px; }
+    .mock-line { height: 10px; background: #e5e9ef; border-radius: 5px; margin-bottom: 10px; }
+    .mock-btns { display: flex; gap: 10px; margin-top: 18px; }
+    .mock-btn { flex: 1; padding: 12px 8px; border-radius: 8px; background: #e8eef6; color: var(--blue); font-weight: 700; font-size: 13px; text-align: center; }
+    .mock-btn.target { animation: ring 4s infinite; }
+    .mock-cursor {
+      position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%;
+      border: 3px solid var(--blue); background: rgba(255,199,44,.7); box-shadow: 0 0 0 2px #fff;
+      left: 18%; top: 30%; animation: glide 4s infinite;
+    }
+    .mock-label {
+      position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
+      background: var(--blue); color: #fff; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 6px;
+      opacity: 0; animation: label 4s infinite;
+    }
+    @keyframes glide { 0% { left: 18%; top: 30%; } 45% { left: 46%; top: 66%; } 55%, 100% { left: 50%; top: 72%; } }
+    @keyframes ring { 0%, 50% { box-shadow: none; } 55%, 90% { box-shadow: 0 0 0 3px var(--yellow); } 100% { box-shadow: none; } }
+    @keyframes label { 0%, 62% { opacity: 0; } 66%, 92% { opacity: 1; } 100% { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) {
+      .mock-cursor, .mock-btn.target, .mock-label { animation: none; }
+      .mock-cursor { left: 50%; top: 72%; }
+      .mock-btn.target { box-shadow: 0 0 0 3px var(--yellow); }
+      .mock-label { opacity: 1; }
+    }
+
+    /* STATS STRIP */
+    .stats {
+      background: var(--bg); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+      padding: 28px 24px; display: flex; justify-content: center; gap: 56px; flex-wrap: wrap; text-align: center;
+    }
+    .stat-number { font-size: 28px; font-weight: 700; color: var(--blue); }
+    .stat-label { font-size: 13px; color: var(--muted); margin-top: 2px; }
+
+    /* SECTIONS */
+    section { max-width: 960px; margin: 0 auto; padding: 64px 24px; }
+    section h2 { font-size: 26px; font-weight: 700; color: var(--blue); margin-bottom: 8px; }
+    section .section-sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; max-width: 640px; }
+    .band { background: var(--bg); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+
+    /* PROBLEM */
+    .problem { font-size: 19px; line-height: 1.6; max-width: 720px; }
+    .problem strong { color: var(--blue); }
+
+    /* FEATURE CARDS */
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 20px; }
+    .card { background: var(--white); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px 20px; }
+    .band .card { background: var(--white); }
+    section:not(.in-band) .card { background: var(--bg); }
+    .card-icon { font-size: 28px; margin-bottom: 12px; }
+    .card h3 { font-size: 16px; font-weight: 700; margin-bottom: 8px; color: var(--blue); }
+    .card p { font-size: 14px; color: var(--muted); line-height: 1.55; }
+    .card .say { display: block; margin-top: 10px; font-size: 13px; color: var(--text); font-style: italic; }
+    .also { margin-top: 20px; font-size: 14px; color: var(--muted); }
+
+    /* DEMO */
+    .demo {
+      aspect-ratio: 16 / 9; border-radius: 12px; background: var(--blue-dark); color: #fff;
+      display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; overflow: hidden;
+    }
+    .demo iframe, .demo video { width: 100%; height: 100%; border: 0; display: block; }
+    .demo p { opacity: .85; max-width: 420px; }
+
+    /* COMPARISON */
+    table { width: 100%; border-collapse: collapse; font-size: 15px; background: var(--white); border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border); }
+    caption { text-align: left; color: var(--muted); font-size: 13px; padding-bottom: 10px; }
+    th, td { padding: 12px 14px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+    thead th { background: var(--blue); color: var(--white); font-size: 14px; }
+    thead th:last-child { background: var(--yellow); color: var(--blue); }
+    td.yes { color: #116329; font-weight: 700; }
+    td.no { color: var(--muted); }
+    .note { font-size: 13px; color: var(--muted); margin-top: 12px; }
+
+    /* PRIVACY */
+    .privacy { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; }
+    .privacy div { border-left: 4px solid var(--yellow); padding: 4px 0 4px 16px; }
+    .privacy h3 { font-size: 16px; color: var(--blue); margin-bottom: 4px; }
+    .privacy p { font-size: 14px; color: var(--muted); }
+
+    /* WHO IT HELPS */
+    .pills { display: flex; flex-wrap: wrap; gap: 10px; }
+    .pill { background: var(--white); border: 1px solid var(--border); border-radius: 20px; padding: 6px 16px; font-size: 14px; font-weight: 500; }
+    .pill-blue { background: var(--blue); color: var(--white); border-color: var(--blue); }
+
+    /* BUILT WITH */
+    .tech { display: flex; flex-wrap: wrap; gap: 12px; }
+    .tech span { border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 16px; font-size: 14px; background: var(--white); }
+    .tech strong { color: var(--blue); display: block; font-size: 15px; }
+
+    /* TEAM */
+    .team { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 20px; }
+    .person { text-align: center; }
+    .avatar {
+      width: 88px; height: 88px; border-radius: 50%; margin: 0 auto 10px; background: var(--blue); color: var(--yellow);
+      display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 700;
+    }
+    .person h3 { font-size: 16px; color: var(--text); }
+    .person p { font-size: 13px; color: var(--muted); }
+
+    /* INSTALL */
+    .install-section { background: var(--blue); color: var(--white); text-align: center; padding: 64px 24px; }
+    .install-section h2 { color: var(--white); margin-bottom: 12px; font-size: 26px; }
+    .install-section > p { opacity: 0.9; max-width: 520px; margin: 0 auto 28px; font-size: 15px; }
+    .install-steps { display: flex; justify-content: center; flex-wrap: wrap; max-width: 860px; margin: 0 auto 32px; text-align: left; list-style: none; }
+    .install-steps li { flex: 1; min-width: 180px; padding: 16px; }
+    .install-step-num { font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; opacity: 0.7; margin-bottom: 6px; }
+    .install-steps p { font-size: 14px; opacity: 0.92; margin: 0; }
+
+    /* FOOTER */
+    footer { background: var(--blue); border-top: 1px solid rgba(255,255,255,0.12); padding: 24px; text-align: center; color: rgba(255,255,255,0.75); font-size: 13px; }
+    footer a { color: var(--yellow); text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <!-- NAV -->
+  <nav aria-label="Main">
+    <a href="#" class="nav-logo">Accessi<span>Bob</span></a>
+    <div class="nav-links">
+      <a href="#features">Features</a>
+      <a href="#demo">Demo</a>
+      <a href="#privacy">Privacy</a>
+      <a href="#install">Install</a>
+      <span class="nav-badge">CUNY AI Challenge 2026</span>
+    </div>
+  </nav>
+
+  <!-- HERO -->
+  <header class="hero">
+    <div class="hero-inner">
+      <div>
+        <h1>Use any website <span>without your hands.</span></h1>
+        <p>AccessiBob is a free Chrome extension for students with motor disabilities. Move the cursor with your head, click by raising your eyebrows, and talk to the page.</p>
+        <div class="hero-buttons">
+          <a href="#install" class="btn btn-primary">Install AccessiBob</a>
+          <a href="#demo" class="btn btn-outline">Watch the demo</a>
+        </div>
+      </div>
+      <!-- Decorative: a head cursor glides to a button and snaps to it -->
+      <div class="mock" aria-hidden="true">
+        <div class="mock-bar"><i></i><i></i><i></i></div>
+        <div class="mock-body">
+          <div class="mock-line" style="width:55%"></div>
+          <div class="mock-line" style="width:85%"></div>
+          <div class="mock-line" style="width:70%"></div>
+          <div class="mock-btns">
+            <div class="mock-btn">My Courses</div>
+            <div class="mock-btn target">Grades</div>
+            <div class="mock-btn">Financial Aid</div>
+          </div>
+          <div class="mock-cursor"></div>
+          <div class="mock-label">Raised eyebrows → Clicked “Grades”</div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+
+    <!-- STATS -->
+    <div class="stats">
+      <div><div class="stat-number">0</div><div class="stat-label">hands needed</div></div>
+      <div><div class="stat-number">1</div><div class="stat-label">extension, any website</div></div>
+      <div><div class="stat-number">100%</div><div class="stat-label">of video stays on your computer</div></div>
+    </div>
+
+    <!-- PROBLEM -->
+    <section aria-labelledby="problem-title">
+      <h2 id="problem-title">The problem</h2>
+      <p class="problem">
+        For students with tremors, limited hand use or paralysis, every click on CUNYfirst, Brightspace or a course page costs time and energy.
+        The tools built into computers give you <strong>a cursor</strong>. They don't <strong>understand the page</strong>, so you still have to aim at tiny links and dig through menus.
+      </p>
+    </section>
+
+    <!-- FEATURES -->
+    <div class="band">
+      <section id="features" class="in-band" aria-labelledby="features-title">
+        <h2 id="features-title">How AccessiBob helps</h2>
+        <p class="section-sub">Four tools that work together, on any website.</p>
+        <div class="cards">
+          <div class="card">
+            <div class="card-icon" aria-hidden="true">🙂</div>
+            <h3>Head control</h3>
+            <p>Turn your head to move the cursor. Raise your eyebrows to click. It learns your face, ignores twitches, and scrolls when you look to the top or bottom edge.</p>
+          </div>
+          <div class="card">
+            <div class="card-icon" aria-hidden="true">🧲</div>
+            <h3>Magnetic cursor</h3>
+            <p>Get close and AccessiBob grabs the nearest button or link. No precise aim needed, even with a tremor.</p>
+          </div>
+          <div class="card">
+            <div class="card-icon" aria-hidden="true">🎙️</div>
+            <h3>Voice + talk-back</h3>
+            <p>Speak naturally to scroll, go back, open links or read a section. AccessiBob says what it did, so you never have to look for confirmation.</p>
+            <span class="say">“Can you scroll down a little?”</span>
+          </div>
+          <div class="card">
+            <div class="card-icon" aria-hidden="true">✨</div>
+            <h3>Ask AccessiBob</h3>
+            <p>Ask about the page and get a spoken answer. It offers to open the right link, and waits for your “yes” (or an eyebrow raise).</p>
+            <span class="say">“Hey Bob, when is this due?”</span>
+          </div>
+        </div>
+        <p class="also">Also includes: read aloud, larger text and high contrast. Not sure what you need? Describe it in your own words and AccessiBob's AI setup turns on the right tools.</p>
+      </section>
+    </div>
+
+    <!-- DEMO -->
+    <section id="demo" aria-labelledby="demo-title">
+      <h2 id="demo-title">See it in action</h2>
+      <p class="section-sub">A student opens their grades, reads a deadline and asks a question, without touching the mouse.</p>
+      <div class="demo">
+        <!-- Replace this paragraph with your video, e.g.:
+             <iframe src="https://www.youtube.com/embed/VIDEO_ID" title="AccessiBob demo" allowfullscreen></iframe>
+             or <video src="demo.mp4" controls></video> -->
+        <p>Demo video coming soon.</p>
+      </div>
+    </section>
+
+    <!-- COMPARISON -->
+    <div class="band">
+      <section class="in-band" aria-labelledby="compare-title">
+        <h2 id="compare-title">Why not just use built-in tools?</h2>
+        <p class="section-sub">Apple and Windows head pointers move a cursor. AccessiBob also understands what's on the page.</p>
+        <table>
+          <caption>Comparison with the head-pointer features built into macOS and Windows</caption>
+          <thead>
+            <tr><th scope="col">Feature</th><th scope="col">Built-in head pointers</th><th scope="col">AccessiBob</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">Move the cursor with your head</th><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+            <tr><th scope="row">Snaps to real buttons and links</th><td class="no">No</td><td class="yes">Yes</td></tr>
+            <tr><th scope="row">Answers questions about the page</th><td class="no">No</td><td class="yes">Yes</td></tr>
+            <tr><th scope="row">Head and voice work together (“yes” or an eyebrow raise)</th><td class="no">No</td><td class="yes">Yes</td></tr>
+            <tr><th scope="row">Same tool on Mac, Windows and Chromebook</th><td class="no">No</td><td class="yes">Yes</td></tr>
+            <tr><th scope="row">Free</th><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+          </tbody>
+        </table>
+        <p class="note">AccessiBob works in Google Chrome. Other browsers and phones are on our roadmap.</p>
+      </section>
+    </div>
+
+    <!-- PRIVACY -->
+    <section id="privacy" aria-labelledby="privacy-title">
+      <h2 id="privacy-title">Private and safe by design</h2>
+      <p class="section-sub">Students should never have to trade privacy for access.</p>
+      <div class="privacy">
+        <div>
+          <h3>Your camera stays on your computer</h3>
+          <p>Face tracking runs on your own device. Nothing is recorded or uploaded, and no one is identified. Only head direction and expressions are measured.</p>
+        </div>
+        <div>
+          <h3>The AI only suggests</h3>
+          <p>AccessiBob never clicks without your “yes”, and never clicks risky buttons like Log out, Submit, Pay or Drop. You do those steps yourself.</p>
+        </div>
+        <div>
+          <h3>What you type stays private</h3>
+          <p>Passwords and anything typed into forms are never sent anywhere. The page is only read when you ask a question.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- WHO IT HELPS -->
+    <div class="band">
+      <section class="in-band" aria-labelledby="who-title">
+        <h2 id="who-title">Who it helps</h2>
+        <p class="section-sub">Anyone for whom a mouse and keyboard are hard, tiring or painful to use.</p>
+        <ul class="pills" role="list" style="list-style:none">
+          <li class="pill pill-blue">Tremors</li>
+          <li class="pill pill-blue">Limited hand use</li>
+          <li class="pill pill-blue">Paralysis &amp; spinal cord injury</li>
+          <li class="pill pill-blue">Cerebral palsy</li>
+          <li class="pill">ALS &amp; muscular dystrophy</li>
+          <li class="pill">Arthritis</li>
+          <li class="pill">Repetitive strain injury</li>
+          <li class="pill">Temporary injuries, like a broken arm</li>
+        </ul>
+      </section>
+    </div>
+
+    <!-- BUILT WITH -->
+    <section aria-labelledby="tech-title">
+      <h2 id="tech-title">Built with</h2>
+      <p class="section-sub">Made in two days for the CUNY AI Innovation Challenge.</p>
+      <div class="tech">
+        <span><strong>IBM Bob</strong>AI coding assistant: plan &amp; first code</span>
+        <span><strong>IBM Carbon</strong>Design system for the settings</span>
+        <span><strong>Google MediaPipe</strong>On-device face tracking</span>
+        <span><strong>Google Gemini</strong>The “Ask AccessiBob” assistant</span>
+        <span><strong>Web Speech API</strong>Listening &amp; talking back</span>
+        <span><strong>TypeScript + React</strong>Chrome extension (Manifest V3)</span>
+      </div>
+    </section>
+
+    <!-- TEAM -->
+    <div class="band">
+      <section class="in-band" aria-labelledby="team-title">
+        <h2 id="team-title">Team Undefined</h2>
+        <p class="section-sub">CUNY students building the tool we wish existed.</p>
+        <div class="team">
+          <!-- Edit names and roles; swap the letter for a photo: <img class="avatar" src="casey.jpg" alt="Casey"> -->
+          <div class="person"><div class="avatar" aria-hidden="true">C</div><h3>Casey</h3><p>Role</p></div>
+          <div class="person"><div class="avatar" aria-hidden="true">C</div><h3>Claudia</h3><p>Role</p></div>
+          <div class="person"><div class="avatar" aria-hidden="true">Y</div><h3>Yuxin</h3><p>Role</p></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- INSTALL -->
+    <div class="install-section" id="install">
+      <h2>Try AccessiBob</h2>
+      <p>Free and open source. No account needed.</p>
+      <ol class="install-steps">
+        <li><div class="install-step-num">Step 1</div><p>Download the latest release from GitHub and unzip it</p></li>
+        <li><div class="install-step-num">Step 2</div><p>Open <strong>chrome://extensions</strong> and turn on Developer mode</p></li>
+        <li><div class="install-step-num">Step 3</div><p>Click “Load unpacked” and choose the folder</p></li>
+        <li><div class="install-step-num">Step 4</div><p>Click the AccessiBob icon → Hands-free → <strong>Start</strong></p></li>
+      </ol>
+      <a href="https://github.com/itzkaylie/Undefined_2026_cunyaichallenge" class="btn btn-primary">Get it on GitHub →</a>
+    </div>
+
+  </main>
+
+  <!-- FOOTER -->
+  <footer>
+    <p>AccessiBob · CUNY AI Innovation Challenge 2026 · Team Undefined</p>
+    <p style="margin-top: 6px;">
+      <a href="https://github.com/itzkaylie/Undefined_2026_cunyaichallenge">GitHub</a>
+      &nbsp;·&nbsp;
+      <a href="https://www.cuny.edu/accessibility">CUNY Accessibility</a>
+    </p>
+  </footer>
+</body>
+</html>
