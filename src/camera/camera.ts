@@ -13,6 +13,15 @@ import { DEFAULT_PREFERENCES, type CameraPreferences } from '../shared/preferenc
 import { getPreferences, setPreferences } from '../shared/storage'
 import { headPose, HeadPointer, gestureScore, GestureTrigger, MultiBlinkTrigger, EyeCloser, faceOutline, drawFaceOutline } from './headMath'
 
+// Three ways this page runs:
+//  - EMBEDDED: as a small panel inside the website you're using (normal case).
+//    Being part of the visible page means Chrome doesn't slow it down.
+//  - GRANT: opened once as its own window, only to ask for camera permission.
+//  - window: the older separate-window mode (still works as a fallback).
+const EMBEDDED = window.top !== window
+const GRANT = new URLSearchParams(location.search).has('grant')
+if (EMBEDDED) document.body.classList.add('embedded')
+
 const video = document.getElementById('video') as HTMLVideoElement
 const overlay = document.getElementById('overlay') as HTMLCanvasElement
 const overlayCtx = overlay.getContext('2d')
@@ -22,6 +31,7 @@ const meterMark = document.getElementById('meter-mark') as HTMLDivElement
 const meterLabel = document.getElementById('meter-label') as HTMLDivElement
 const recenterBtn = document.getElementById('recenter') as HTMLButtonElement
 const pauseBtn = document.getElementById('pause') as HTMLButtonElement
+const allowBtn = document.getElementById('allow') as HTMLButtonElement
 
 let camPrefs: CameraPreferences = { ...DEFAULT_PREFERENCES.camera }
 let landmarker: FaceLandmarker | null = null
@@ -61,6 +71,22 @@ function setStatus(text: string, warn = false): void {
 // ─── Which tab to control ───────────────────────────────────────────────────
 // The active tab of the last-focused normal browser window (not this window).
 
+/** When embedded, messages go to the tab this panel lives in. */
+async function ownTabId(): Promise<number | undefined> {
+  try {
+    const tab = await chrome.tabs.getCurrent()
+    if (tab?.id !== undefined) return tab.id
+  } catch {
+    // not available in this context — ask the background script instead
+  }
+  try {
+    const id = await chrome.runtime.sendMessage({ type: 'accessibob-whoami' })
+    return typeof id === 'number' ? id : undefined
+  } catch {
+    return undefined
+  }
+}
+
 async function refreshTargetTab(): Promise<void> {
   try {
     const win = await chrome.windows.getLastFocused({ populate: true, windowTypes: ['normal'] })
@@ -73,7 +99,10 @@ async function refreshTargetTab(): Promise<void> {
 function send(message: Record<string, unknown>): void {
   if (targetTabId === undefined) return
   // Let the page warn the user if Chrome has hidden this window (tracking may slow down)
-  if (message.type === 'accessibob-head') message.windowHidden = document.visibilityState === 'hidden'
+  if (message.type === 'accessibob-head') {
+    message.windowHidden = !EMBEDDED && document.visibilityState === 'hidden'
+    message.embedded = EMBEDDED
+  }
   // Pages Chrome protects (chrome://, the Web Store) have no content script — ignore.
   chrome.tabs.sendMessage(targetTabId, message).catch(() => {})
 }
@@ -100,7 +129,30 @@ async function createLandmarker(): Promise<FaceLandmarker> {
   }
 }
 
+/** Opened once just to ask for camera permission, then closes itself. */
+async function grantOnly(): Promise<void> {
+  setStatus('Click “Allow” when Chrome asks to use your camera…')
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false })
+    stream.getTracks().forEach((t) => t.stop())
+    await chrome.storage.local.set({ cameraGrantedAt: Date.now() })
+    setStatus('Camera allowed ✓ — head control will start on your page.')
+    window.setTimeout(() => window.close(), 1200)
+  } catch {
+    setStatus('Camera was not allowed. Click the camera icon in the address bar to allow it.', true)
+  }
+}
+
+function openGrantWindow(): void {
+  const url = chrome.runtime.getURL('src/camera/index.html?grant=1')
+  chrome.windows.create({ url, type: 'popup', width: 380, height: 260, focused: true }).catch(() => {
+    window.open(url, '_blank')
+  })
+}
+allowBtn?.addEventListener('click', openGrantWindow)
+
 async function start(): Promise<void> {
+  if (GRANT) return grantOnly()
   const prefs = await getPreferences()
   camPrefs = { ...DEFAULT_PREFERENCES.camera, ...prefs.camera }
   updateMeterLabel()
@@ -113,8 +165,21 @@ async function start(): Promise<void> {
     })
     video.srcObject = stream
     await video.play()
-  } catch {
-    setStatus('Camera blocked. Click the camera icon in the address bar and allow it, then reopen.', true)
+  } catch (err) {
+    const name = (err as DOMException)?.name
+    if (EMBEDDED) {
+      // Usually: the extension hasn't been given the camera yet (one-time step),
+      // or this website doesn't allow cameras in embedded frames.
+      setStatus(
+        name === 'NotAllowedError'
+          ? 'Camera not allowed yet. Click “Allow camera” (one time only).'
+          : 'No camera found, or this website blocks cameras.',
+        true
+      )
+      if (allowBtn) allowBtn.hidden = false
+    } else {
+      setStatus('Camera blocked. Click the camera icon in the address bar and allow it, then reopen.', true)
+    }
     return
   }
 
@@ -127,14 +192,17 @@ async function start(): Promise<void> {
     return
   }
 
-  // Remember this window so the popup can focus or close it.
-  const win = await chrome.windows.getCurrent()
-  chrome.storage.local.set({ cameraWindowId: win.id })
-  await setPreferences({ camera: { ...camPrefs, enabled: true } })
-
   setStatus('Look at the screen — calibrating…')
-  await refreshTargetTab()
-  window.setInterval(refreshTargetTab, 400)
+  if (EMBEDDED) {
+    targetTabId = await ownTabId()
+  } else {
+    // Separate-window mode: remember this window, follow the active tab
+    const win = await chrome.windows.getCurrent()
+    chrome.storage.local.set({ cameraWindowId: win.id })
+    await setPreferences({ camera: { ...camPrefs, enabled: true } })
+    await refreshTargetTab()
+    window.setInterval(refreshTargetTab, 400)
+  }
   startClock()
 }
 
@@ -308,6 +376,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
 // Closing this window turns head control off
 window.addEventListener('pagehide', () => {
   send({ type: 'accessibob-head', active: false })
+  if (EMBEDDED || GRANT) return
   chrome.storage.local.remove('cameraWindowId')
   setPreferences({ camera: { ...camPrefs, enabled: false } })
 })

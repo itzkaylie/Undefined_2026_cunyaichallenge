@@ -194,6 +194,7 @@ interface HeadMessage {
   gesture?: number
   threshold?: number
   windowHidden?: boolean
+  embedded?: boolean
 }
 
 function onHead(msg: HeadMessage): void {
@@ -205,7 +206,10 @@ function onHead(msg: HeadMessage): void {
   // Hide if the camera window stops sending (closed or frozen)
   hideTimer = window.setTimeout(hideCursor, 1500)
 
-  updateWidget(msg)
+  // The camera panel on the page already shows your face; the small outline
+  // widget is only for the separate-window mode.
+  if (msg.embedded) hideWidget()
+  else updateWidget(msg)
   if (msg.noFace || msg.calibrating) return // keep the cursor where it is
 
   const el = ensureCursor()

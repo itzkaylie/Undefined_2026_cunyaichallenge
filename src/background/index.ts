@@ -22,4 +22,13 @@ chrome.windows.onRemoved.addListener((windowId) => {
   })
 })
 
+// The head control panel (embedded in a page) asks which tab it's in,
+// so it can send cursor positions to that tab.
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg?.type === 'accessibob-whoami') {
+    sendResponse(sender.tab?.id)
+  }
+  return false
+})
+
 export {}

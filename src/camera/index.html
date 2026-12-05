@@ -31,11 +31,21 @@
       button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
       button:hover { background: rgba(255,199,44,.2); }
       .help { font-size: 12px; color: #d6e4f0; }
+      button[hidden] { display: none; }
+      #allow { flex: none; width: 100%; background: #FFC72C; color: #003B71; }
+
+      /* Compact layout when shown as a panel inside a website */
+      body.embedded { padding: 8px; gap: 6px; font-size: 12px; border-radius: 10px; }
+      body.embedded #status { font-size: 12px; line-height: 1.3; }
+      body.embedded .help { display: none; }
+      body.embedded #meter-label { display: block; font-size: 11px; }
+      body.embedded button { padding: 4px; font-size: 12px; border-width: 1.5px; }
     </style>
   </head>
   <body>
     <div class="video-wrap"><video id="video" autoplay playsinline muted></video><canvas id="overlay"></canvas></div>
     <div id="status" role="status" aria-live="polite">Starting camera…</div>
+    <button id="allow" hidden>Allow camera</button>
     <div>
       <div class="help" id="meter-label">Click gesture</div>
       <div class="meter" aria-hidden="true"><div id="meter-fill"></div><div id="meter-mark"></div></div>

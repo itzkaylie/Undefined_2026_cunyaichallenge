@@ -8,6 +8,7 @@ import { stop as ttsStop } from './reading/tts'
 import { updateVoice } from './voice'
 import { updatePointerAssist } from './motor/pointerAssist'
 import { initCameraCursor } from './motor/cameraCursor'
+import { initCameraPanel, updateCameraPanel } from './motor/cameraPanel'
 
 const TOOLBAR_HOST_ID = 'accessibob-tts-toolbar'
 
@@ -50,10 +51,12 @@ async function applyAll() {
 
   updateVoice(prefs.voice)
   updatePointerAssist(prefs.pointer)
+  updateCameraPanel(!!prefs.camera?.enabled)
 }
 
-// Listen for the head control (camera) window
+// Listen for the head control camera, and show its panel on the page when on
 initCameraCursor()
+initCameraPanel()
 
 // Apply on load
 applyAll()

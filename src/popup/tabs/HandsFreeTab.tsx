@@ -3,55 +3,12 @@
 // Main switches are at the top; fine-tuning lives in the "Adjust" sections
 // so the popup fits without scrolling.
 
-import { useEffect } from 'react'
 import { Toggle, Slider, Stack, Button, Select, SelectItem, Accordion, AccordionItem } from '@carbon/react'
 import { usePreferences } from '../../shared/usePreferences'
 import type { ClickGesture } from '../../shared/preferences'
 import { BLINK_PACE } from '../../camera/headMath'
 
 const sliderLabel = (_value: number, label?: string) => label ?? ''
-
-/** The open head control window's id, or undefined if it isn't really open. */
-async function liveCameraWindowId(): Promise<number | undefined> {
-  const { cameraWindowId } = await chrome.storage.local.get('cameraWindowId')
-  if (typeof cameraWindowId !== 'number') return undefined
-  try {
-    await chrome.windows.get(cameraWindowId)
-    return cameraWindowId
-  } catch {
-    chrome.storage.local.remove('cameraWindowId')
-    return undefined
-  }
-}
-
-/** Open the head control window, or bring it to the front if it's already open. */
-async function openHeadControl() {
-  const id = await liveCameraWindowId()
-  if (id !== undefined) {
-    await chrome.windows.update(id, { focused: true })
-    return
-  }
-  await chrome.windows.create({
-    url: chrome.runtime.getURL('src/camera/index.html'),
-    type: 'popup',
-    width: 340,
-    height: 430,
-    left: 20,
-    top: 80,
-    focused: true,
-  })
-}
-
-async function closeHeadControl() {
-  const id = await liveCameraWindowId()
-  if (id !== undefined) {
-    try {
-      await chrome.windows.remove(id)
-    } catch {
-      // Already closed
-    }
-  }
-}
 
 export default function HandsFreeTab() {
   const [prefs, updatePrefs] = usePreferences()
@@ -65,20 +22,18 @@ export default function HandsFreeTab() {
     updatePrefs({ camera: { ...c, ...patch } })
   }
 
-  // If the setting says "on" but the camera window was closed (e.g. Chrome
-  // restarted), fix the setting so the button doesn't get stuck on "Stop".
-  useEffect(() => {
-    if (!c.enabled) return
-    liveCameraWindowId().then((id) => {
-      if (id === undefined) setCamera({ enabled: false })
-    })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [c.enabled])
+  function startHeadControl() {
+    // Head control works best with the magnet on (big targets, no precise aim needed).
+    // Turning it on shows the camera panel in the corner of the page you're viewing.
+    if (!p.magnetEnabled) {
+      updatePrefs({ pointer: { ...p, magnetEnabled: true }, camera: { ...c, enabled: true } })
+    } else {
+      setCamera({ enabled: true })
+    }
+  }
 
-  async function startHeadControl() {
-    // Head control works best with the magnet on (big targets, no precise aim needed)
-    if (!p.magnetEnabled) setPointer({ magnetEnabled: true })
-    await openHeadControl()
+  function stopHeadControl() {
+    setCamera({ enabled: false })
   }
 
   return (
@@ -87,10 +42,11 @@ export default function HandsFreeTab() {
         {/* ── Main switches ───────────────────────────────────── */}
         <div>
           <p className="cds--body-short-01" style={{ marginBottom: '8px', color: '#525252' }}>
-            Move the cursor by turning your head. Video stays on this computer.
+            Move the cursor by turning your head. A small camera panel appears in the
+            corner of the page. Video stays on this computer.
           </p>
           {c.enabled ? (
-            <Button kind="danger--tertiary" size="sm" onClick={closeHeadControl}>
+            <Button kind="danger--tertiary" size="sm" onClick={stopHeadControl}>
               Stop head control
             </Button>
           ) : (
