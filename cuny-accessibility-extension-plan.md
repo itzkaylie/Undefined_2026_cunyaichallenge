@@ -3,7 +3,6 @@
 ## Top-Level Overview
 
 Build a Chrome extension called **AccessiBob** that lets any CUNY student customize how they read, watch, and navigate campus websites. Preferences are stored in Chrome sync storage and optionally in a cloud profile so a trusted helper can configure the extension on the student's behalf. The extension injects a content script into every page to apply accessibility transformations in real time.
-
 **Tech stack:**
 - Chrome Extension Manifest V3
 - React 18 + TypeScript + Vite (popup / options UI)
