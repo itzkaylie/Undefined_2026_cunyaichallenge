@@ -5,8 +5,9 @@
 // magnet and dwell click work with your head), scroll at the screen edges,
 // and click when the click gesture fires.
 
-import { movePointer, clickAtPointer } from './pointerAssist'
+import { movePointer, clickAtPointer, getSnappedTarget } from './pointerAssist'
 import { drawFaceOutline } from '../../camera/headMath'
+import { answerOfferByGesture } from '../voice'
 
 const CURSOR_ID = 'accessibob-head-cursor'
 const WIDGET_ID = 'accessibob-face-widget'
@@ -171,8 +172,10 @@ function updateWidget(msg: HeadMessage): void {
       ? 'Paused'
       : msg.calibrating
         ? 'Look straight… calibrating'
-        : 'Head control on'
-  widgetStatus.style.color = msg.noFace || msg.paused ? '#FFC72C' : '#fff'
+        : msg.windowHidden
+          ? 'Camera window is hidden — keep it visible'
+          : 'Head control on'
+  widgetStatus.style.color = msg.noFace || msg.paused || msg.windowHidden ? '#FFC72C' : '#fff'
 }
 
 function hideWidget(): void {
@@ -191,6 +194,8 @@ interface HeadMessage {
   face?: Record<string, number[]>
   gesture?: number
   threshold?: number
+  windowHidden?: boolean
+  embedded?: boolean
 }
 
 function onHead(msg: HeadMessage): void {
@@ -202,7 +207,10 @@ function onHead(msg: HeadMessage): void {
   // Hide if the camera window stops sending (closed or frozen)
   hideTimer = window.setTimeout(hideCursor, 1500)
 
-  updateWidget(msg)
+  // The camera panel on the page already shows your face; the small outline
+  // widget is only for the separate-window mode.
+  if (msg.embedded) hideWidget()
+  else updateWidget(msg)
   if (msg.noFace || msg.calibrating) return // keep the cursor where it is
 
   const el = ensureCursor()
@@ -220,6 +228,16 @@ function onHead(msg: HeadMessage): void {
 
   movePointer(px, py)
 
+  // Draw the cursor pulled a little (30%) toward the button it's snapped to,
+  // so it looks settled while still visibly following your head.
+  const snap = getSnappedTarget()
+  if (snap) {
+    const r = snap.getBoundingClientRect()
+    const cx = px + ((r.left + r.right) / 2 - px) * 0.3
+    const cy = py + ((r.top + r.bottom) / 2 - py) * 0.3
+    el.style.transform = `translate(${cx}px, ${cy}px)`
+  }
+
   // Edge scrolling: look toward the top or bottom of the screen to scroll
   if (msg.y > 1 - EDGE) {
     window.scrollBy(0, ((msg.y - (1 - EDGE)) / EDGE) * 30)
@@ -228,7 +246,16 @@ function onHead(msg: HeadMessage): void {
   }
 }
 
-function onClick(): void {
+function onClick(msg: { x?: number; y?: number }): void {
+  // AccessiBob just asked "Want me to open it?" → the click gesture means yes
+  if (answerOfferByGesture()) {
+    showLabel('Yes ✓')
+    return
+  }
+  // Click where the cursor was when the gesture started (sent by the camera window)
+  if (msg.x !== undefined && msg.y !== undefined) {
+    movePointer(msg.x * innerWidth, msg.y * innerHeight)
+  }
   const result = clickAtPointer()
   if (cursor) {
     cursor.style.background = 'rgba(0, 59, 113, 0.8)'
@@ -243,6 +270,7 @@ function onClick(): void {
 export function initCameraCursor(): void {
   chrome.runtime.onMessage.addListener((msg: { type?: string }) => {
     if (msg?.type === 'accessibob-head') onHead(msg as HeadMessage)
-    else if (msg?.type === 'accessibob-click') onClick()
+    else if (msg?.type === 'accessibob-click') onClick(msg as { x?: number; y?: number })
+    else if (msg?.type === 'accessibob-feedback') showLabel((msg as { text?: string }).text ?? '', 1200)
   })
 }
