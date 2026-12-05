@@ -1,9 +1,17 @@
 // CSS injection for reading/display preferences.
 // Maintains a single <style id="accessibob-styles"> tag on the page.
+//
+// Only changes what the student actually changed: with default settings the
+// page is left exactly as the website designed it.
 
-import type { UserPreferences } from '../../shared/preferences'
+import { DEFAULT_PREFERENCES, type UserPreferences } from '../../shared/preferences'
 
 const STYLE_ID = 'accessibob-styles'
+
+// Never restyle form fields, media, or AccessiBob's own on-page UI.
+const SKIP =
+  ':not(input):not(textarea):not(select):not(img):not(video):not(svg):not(svg *):not(canvas)' +
+  ':not([id^="accessibob-"]):not([id^="accessibob-"] *)'
 
 function getOrCreateStyleTag(): HTMLStyleElement {
   let el = document.getElementById(STYLE_ID) as HTMLStyleElement | null
@@ -17,44 +25,28 @@ function getOrCreateStyleTag(): HTMLStyleElement {
 
 export function applyDisplayPreferences(prefs: UserPreferences): void {
   const r = prefs.reading
-  const style = getOrCreateStyleTag()
+  const d = DEFAULT_PREFERENCES.reading
+  const rules: string[] = []
 
-  // Build contrast overrides — never touch form inputs
-  let contrastRules = ''
-  if (r.contrast === 'high') {
-    contrastRules = `
-:root body *:not(input):not(textarea):not(select):not(form) {
-  background-color: #000 !important;
-  color: #fff !important;
-}
-:root {
-  --accessibob-bg: #000;
-  --accessibob-fg: #fff;
-}`
-  } else if (r.contrast === 'dark') {
-    contrastRules = `
-:root body *:not(input):not(textarea):not(select):not(form) {
-  background-color: #1a1a1a !important;
-  color: #f0f0f0 !important;
-}
-:root {
-  --accessibob-bg: #1a1a1a;
-  --accessibob-fg: #f0f0f0;
-}`
+  if (r.fontFamily && r.fontFamily !== 'inherit') {
+    rules.push(`body *${SKIP} { font-family: '${r.fontFamily}', sans-serif !important; }`)
+  }
+  if (r.fontSize !== d.fontSize) {
+    rules.push(`body *${SKIP} { font-size: ${r.fontSize}px !important; }`)
+  }
+  if (r.lineHeight !== d.lineHeight) {
+    rules.push(`body *${SKIP} { line-height: ${r.lineHeight} !important; }`)
   }
 
-  style.innerHTML = `
-:root {
-  --accessibob-font-family: ${r.fontFamily === 'inherit' ? 'inherit' : `'${r.fontFamily}', sans-serif`};
-  --accessibob-font-size: ${r.fontSize}px;
-  --accessibob-line-height: ${r.lineHeight};
-}
+  if (r.contrast === 'high') {
+    rules.push(`
+body, body *${SKIP} { background-color: #000 !important; color: #fff !important; border-color: #fff !important; }
+body a${SKIP}, body a *${SKIP} { color: #FFE14D !important; }`)
+  } else if (r.contrast === 'dark') {
+    rules.push(`
+body, body *${SKIP} { background-color: #1a1a1a !important; color: #f0f0f0 !important; }
+body a${SKIP}, body a *${SKIP} { color: #8ab4f8 !important; }`)
+  }
 
-body, body * {
-  font-family: var(--accessibob-font-family) !important;
-  font-size: var(--accessibob-font-size) !important;
-  line-height: var(--accessibob-line-height) !important;
-}
-${contrastRules}
-`
+  getOrCreateStyleTag().textContent = rules.join('\n')
 }
