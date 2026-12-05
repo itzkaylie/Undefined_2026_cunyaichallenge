@@ -11,6 +11,9 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    // Vite's preload links use page-relative URLs (e.g. github.com/assets/...),
+    // which don't exist on websites and trigger CSP errors. Not needed here.
+    modulePreload: false,
     rollupOptions: {
       // Pages not listed in manifest.json must be added here to be built
       input: {

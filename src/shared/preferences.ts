@@ -22,7 +22,7 @@ export interface VideoPreferences {
   captionLanguage: string   // BCP-47 language tag, e.g. 'en', 'es'
 }
 
-export type ClickGesture = 'mouth' | 'smile' | 'brows' | 'none'
+export type ClickGesture = 'mouth' | 'smile' | 'brows' | 'blink2' | 'blink3' | 'none'
 
 export interface CameraPreferences {
   enabled: boolean
@@ -30,6 +30,8 @@ export interface CameraPreferences {
   blinkDwellMs: number      // ms both eyes must be closed to trigger click
   cursorSensitivity: number // 0.1–2.0 multiplier
   mouthThreshold: number    // 0.0–1.0 how strong a gesture must be to count
+  steadiness: number        // 1 = quick, 2 = balanced, 3 = steady (cursor smoothing)
+  blinkPace: number         // 1 = quick, 2 = normal, 3 = relaxed (double/triple blink timing)
 }
 
 /** Pointer assist ("magnetic cursor") — works with a mouse, a trackpad,
@@ -80,5 +82,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
     blinkDwellMs: 400,
     cursorSensitivity: 1.0,
     mouthThreshold: 0.5,
+    steadiness: 2,
+    blinkPace: 2,
   },
 }

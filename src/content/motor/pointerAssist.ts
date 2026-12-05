@@ -142,7 +142,7 @@ function findNearest(x: number, y: number, radius: number): HTMLElement | null {
   if (snapped && best && best !== snapped && !snapped.contains(best) && document.contains(snapped)) {
     const cur = snapped.getBoundingClientRect()
     const curDist = distanceToRect(x, y, cur)
-    if (curDist <= radius && isShown(snapped, cur) && curDist - bestDist < 12) return snapped
+    if (curDist <= radius && isShown(snapped, cur) && curDist - bestDist < 25) return snapped
   }
   return best
 }
@@ -311,6 +311,11 @@ function requestUpdate(): void {
 }
 
 /** Feed a pointer position from any source (mouse events or the camera). */
+/** The button/link the pointer is currently snapped to (for drawing the head cursor). */
+export function getSnappedTarget(): HTMLElement | null {
+  return prefs && snapped && document.contains(snapped) ? snapped : null
+}
+
 export function movePointer(x: number, y: number): void {
   pointerX = x
   pointerY = y

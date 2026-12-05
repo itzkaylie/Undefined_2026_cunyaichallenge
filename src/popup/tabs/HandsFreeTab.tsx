@@ -7,6 +7,7 @@ import { useEffect } from 'react'
 import { Toggle, Slider, Stack, Button, Select, SelectItem, Accordion, AccordionItem } from '@carbon/react'
 import { usePreferences } from '../../shared/usePreferences'
 import type { ClickGesture } from '../../shared/preferences'
+import { BLINK_PACE } from '../../camera/headMath'
 
 const sliderLabel = (_value: number, label?: string) => label ?? ''
 
@@ -128,6 +129,8 @@ export default function HandsFreeTab() {
                 <SelectItem value="mouth" text="Opening your mouth" />
                 <SelectItem value="smile" text="Smiling" />
                 <SelectItem value="brows" text="Raising your eyebrows" />
+                <SelectItem value="blink2" text="Blinking twice" />
+                <SelectItem value="blink3" text="Blinking three times" />
                 <SelectItem value="none" text="Dwell only (no gesture)" />
               </Select>
 
@@ -145,7 +148,37 @@ export default function HandsFreeTab() {
                 hideTextInput
               />
 
-              {c.clickGesture !== 'none' && (
+              {c.clickGesture.startsWith('blink') && (
+                <Slider
+                  id="blink-pace-slider"
+                  labelText={`Blink speed: ${BLINK_PACE[c.blinkPace ?? 2].name} (each blink up to ${BLINK_PACE[c.blinkPace ?? 2].maxBlink / 1000}s)`}
+                  min={1}
+                  max={3}
+                  step={1}
+                  value={c.blinkPace ?? 2}
+                  onChange={({ value }) => setCamera({ blinkPace: value })}
+                  minLabel="Quick"
+                  maxLabel="Relaxed"
+                  formatLabel={sliderLabel}
+                  hideTextInput
+                />
+              )}
+
+              <Slider
+                id="steadiness-slider"
+                labelText="Steadiness"
+                min={1}
+                max={3}
+                step={1}
+                value={c.steadiness ?? 2}
+                onChange={({ value }) => setCamera({ steadiness: value })}
+                minLabel="Quick"
+                maxLabel="Steady"
+                formatLabel={sliderLabel}
+                hideTextInput
+              />
+
+              {c.clickGesture !== 'none' && !c.clickGesture.startsWith('blink') && (
                 <Slider
                   id="gesture-threshold-slider"
                   labelText="Gesture needed to click"
