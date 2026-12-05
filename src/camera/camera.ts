@@ -11,9 +11,11 @@
 import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision'
 import { DEFAULT_PREFERENCES, type CameraPreferences } from '../shared/preferences'
 import { getPreferences, setPreferences } from '../shared/storage'
-import { headPose, HeadPointer, gestureScore, GestureTrigger } from './headMath'
+import { headPose, HeadPointer, gestureScore, GestureTrigger, faceOutline, drawFaceOutline } from './headMath'
 
 const video = document.getElementById('video') as HTMLVideoElement
+const overlay = document.getElementById('overlay') as HTMLCanvasElement
+const overlayCtx = overlay.getContext('2d')
 const statusEl = document.getElementById('status') as HTMLDivElement
 const meterFill = document.getElementById('meter-fill') as HTMLDivElement
 const meterMark = document.getElementById('meter-mark') as HTMLDivElement
@@ -131,8 +133,19 @@ function loop(): void {
 
   if (!landmarks) {
     setStatus('No face found — face the camera, with light in front of you', true)
-    send({ type: 'accessibob-head', active: false })
+    overlayCtx?.clearRect(0, 0, overlay.width, overlay.height)
+    send({ type: 'accessibob-head', active: true, noFace: true, x: pointer.x, y: pointer.y })
     return
+  }
+
+  // Face outline: drawn on the preview here, and sent to the page's corner widget
+  const face = faceOutline(landmarks)
+  if (overlayCtx) {
+    overlay.width = video.videoWidth
+    overlay.height = video.videoHeight
+    overlayCtx.clearRect(0, 0, overlay.width, overlay.height)
+    // The <video> is mirrored with CSS, so draw unmirrored here and mirror the canvas the same way
+    drawFaceOutline(overlayCtx, face, overlay.width, overlay.height, { mirror: false, lineWidth: 3 })
   }
 
   // Pause / resume: close both eyes for 2 seconds
@@ -148,7 +161,7 @@ function loop(): void {
   }
 
   if (paused) {
-    send({ type: 'accessibob-head', active: true, paused: true, x: pointer.x, y: pointer.y })
+    send({ type: 'accessibob-head', active: true, paused: true, x: pointer.x, y: pointer.y, face })
     return
   }
 
@@ -156,8 +169,9 @@ function loop(): void {
   const gesture = camPrefs.clickGesture
   const threshold = camPrefs.mouthThreshold
   let clicked = false
+  let score = 0
   if (gesture !== 'none') {
-    const score = gestureScore(blend, gesture)
+    score = gestureScore(blend, gesture)
     meterFill.style.width = `${Math.round(score * 100)}%`
     clicked = clickTrigger.update(score, threshold, now)
   }
@@ -166,14 +180,13 @@ function loop(): void {
   const pose = headPose(landmarks)
   if (pose && !clickTrigger.starting) {
     const pos = pointer.update(pose, camPrefs.cursorSensitivity)
-    if (!pos) {
-      setStatus('Look at the screen — calibrating…')
-      return
-    }
+    if (!pos) setStatus('Look at the screen — calibrating…')
   }
   if (pointer.calibrated) {
     setStatus(`Tracking ✓  Click: ${GESTURE_NAMES[gesture]}`)
-    send({ type: 'accessibob-head', active: true, paused: false, x: pointer.x, y: pointer.y })
+    send({ type: 'accessibob-head', active: true, paused: false, x: pointer.x, y: pointer.y, face, gesture: score, threshold })
+  } else {
+    send({ type: 'accessibob-head', active: true, calibrating: true, x: 0.5, y: 0.5, face })
   }
   if (clicked) send({ type: 'accessibob-click' })
 }

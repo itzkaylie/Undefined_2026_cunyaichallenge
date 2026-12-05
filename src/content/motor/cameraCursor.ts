@@ -6,8 +6,10 @@
 // and click when the click gesture fires.
 
 import { movePointer, clickAtPointer } from './pointerAssist'
+import { drawFaceOutline } from '../../camera/headMath'
 
 const CURSOR_ID = 'accessibob-head-cursor'
+const WIDGET_ID = 'accessibob-face-widget'
 const EDGE = 0.08 // top/bottom 8% of the screen scrolls the page
 
 let cursor: HTMLDivElement | null = null
@@ -69,14 +71,116 @@ function showLabel(text: string, ms = 1500): void {
 function hideCursor(): void {
   cursor?.remove()
   cursor = label = null
+  hideWidget()
+}
+
+// ─── Corner face widget ─────────────────────────────────────────────────────
+// Shows the face outline the tracker sees (never the video), the click-gesture
+// meter, and the tracking state — so the user knows it's working.
+
+let widget: HTMLDivElement | null = null
+let widgetCanvas: HTMLCanvasElement | null = null
+let widgetStatus: HTMLDivElement | null = null
+let widgetMeter: HTMLDivElement | null = null
+let widgetMark: HTMLDivElement | null = null
+
+function ensureWidget(): void {
+  if (widget && document.documentElement.contains(widget)) return
+  widget = document.createElement('div')
+  widget.id = WIDGET_ID
+  widget.setAttribute('aria-hidden', 'true')
+  Object.assign(widget.style, {
+    position: 'fixed',
+    left: '16px',
+    bottom: '84px', // above the read-aloud toolbar
+    width: '160px',
+    padding: '8px',
+    boxSizing: 'border-box',
+    background: '#003B71',
+    borderRadius: '10px',
+    boxShadow: '0 2px 10px rgba(0,0,0,.45)',
+    zIndex: '2147483646',
+    pointerEvents: 'none', // never blocks the page
+    font: '600 12px/1.3 -apple-system, "Segoe UI", system-ui, sans-serif',
+    color: '#fff',
+  } as Partial<CSSStyleDeclaration>)
+
+  widgetCanvas = document.createElement('canvas')
+  widgetCanvas.width = 268 // 2x for sharp lines
+  widgetCanvas.height = 200
+  Object.assign(widgetCanvas.style, { width: '100%', aspectRatio: '268 / 200', display: 'block', background: '#00264a', borderRadius: '6px' })
+
+  const meter = document.createElement('div')
+  Object.assign(meter.style, { position: 'relative', height: '6px', marginTop: '6px', background: 'rgba(255,255,255,.25)', borderRadius: '3px', overflow: 'hidden' })
+  widgetMeter = document.createElement('div')
+  Object.assign(widgetMeter.style, { position: 'absolute', left: '0', top: '0', bottom: '0', width: '0%', background: '#FFC72C' })
+  widgetMark = document.createElement('div')
+  Object.assign(widgetMark.style, { position: 'absolute', top: '0', bottom: '0', width: '2px', background: '#fff', left: '50%' })
+  meter.append(widgetMeter, widgetMark)
+
+  widgetStatus = document.createElement('div')
+  widgetStatus.style.marginTop = '5px'
+
+  widget.append(widgetCanvas, meter, widgetStatus)
+  document.documentElement.appendChild(widget)
+}
+
+/** Zoom the face so it fills the widget (keeps proportions, 12% margin). */
+function fitToBox(face: Record<string, number[]>): Record<string, number[]> {
+  const all = Object.values(face).flat()
+  const xs = all.filter((_, i) => i % 2 === 0)
+  const ys = all.filter((_, i) => i % 2 === 1)
+  if (!xs.length) return face
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys)
+  const aspect = 268 / 200 // canvas width / height
+  // Face size in "canvas units", with margin
+  const size = Math.max((maxX - minX) / aspect, maxY - minY) * 1.24 || 1
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2
+  const out: Record<string, number[]> = {}
+  for (const [k, pts] of Object.entries(face)) {
+    out[k] = pts.map((v, i) => (i % 2 === 0 ? 0.5 + (v - cx) / (size * aspect) : 0.5 + (v - cy) / size))
+  }
+  return out
+}
+
+function updateWidget(msg: HeadMessage): void {
+  ensureWidget()
+  if (!widgetCanvas || !widgetStatus || !widgetMeter || !widgetMark) return
+  const ctx = widgetCanvas.getContext('2d')
+  if (ctx) {
+    ctx.clearRect(0, 0, widgetCanvas.width, widgetCanvas.height)
+    if (msg.face) {
+      drawFaceOutline(ctx, fitToBox(msg.face), widgetCanvas.width, widgetCanvas.height, { mirror: true, lineWidth: 2.5 })
+    }
+  }
+  widgetMeter.style.width = `${Math.round((msg.gesture ?? 0) * 100)}%`
+  if (msg.threshold !== undefined) widgetMark.style.left = `${Math.round(msg.threshold * 100)}%`
+  widgetStatus.textContent = msg.noFace
+    ? 'No face found'
+    : msg.paused
+      ? 'Paused'
+      : msg.calibrating
+        ? 'Look straight… calibrating'
+        : 'Head control on'
+  widgetStatus.style.color = msg.noFace || msg.paused ? '#FFC72C' : '#fff'
+}
+
+function hideWidget(): void {
+  widget?.remove()
+  widget = widgetCanvas = widgetStatus = widgetMeter = widgetMark = null
 }
 
 interface HeadMessage {
   type: 'accessibob-head'
   active: boolean
   paused?: boolean
+  noFace?: boolean
+  calibrating?: boolean
   x?: number
   y?: number
+  face?: Record<string, number[]>
+  gesture?: number
+  threshold?: number
 }
 
 function onHead(msg: HeadMessage): void {
@@ -87,6 +191,9 @@ function onHead(msg: HeadMessage): void {
   }
   // Hide if the camera window stops sending (closed or frozen)
   hideTimer = window.setTimeout(hideCursor, 1500)
+
+  updateWidget(msg)
+  if (msg.noFace || msg.calibrating) return // keep the cursor where it is
 
   const el = ensureCursor()
   const px = msg.x * innerWidth

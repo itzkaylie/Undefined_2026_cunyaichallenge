@@ -143,3 +143,65 @@ export class GestureTrigger {
     return false
   }
 }
+
+// ─── Face outline (for the on-page preview) ─────────────────────────────────
+// A small set of MediaPipe landmark indices, in drawing order. Sending ~100
+// points instead of video means websites never see the camera image.
+
+export const FACE_PARTS: Record<string, { idx: number[]; closed: boolean }> = {
+  oval: {
+    idx: [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377,
+      152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109],
+    closed: true,
+  },
+  leftEye: { idx: [362, 382, 381, 380, 374, 373, 390, 249, 263, 466, 388, 387, 386, 385, 384, 398], closed: true },
+  rightEye: { idx: [33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246], closed: true },
+  lips: { idx: [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 409, 270, 269, 267, 0, 37, 39, 40, 185], closed: true },
+  leftBrow: { idx: [336, 296, 334, 293, 300], closed: false },
+  rightBrow: { idx: [107, 66, 105, 63, 70], closed: false },
+  nose: { idx: [1], closed: false },
+}
+
+/** Face outline as { part: [x0, y0, x1, y1, …] } with 3-decimal precision (small message). */
+export function faceOutline(landmarks: Landmark[]): Record<string, number[]> {
+  const out: Record<string, number[]> = {}
+  for (const [name, part] of Object.entries(FACE_PARTS)) {
+    const pts: number[] = []
+    for (const i of part.idx) {
+      const p = landmarks[i]
+      if (p) pts.push(Math.round(p.x * 1000) / 1000, Math.round(p.y * 1000) / 1000)
+    }
+    out[name] = pts
+  }
+  return out
+}
+
+/** Draw a face outline onto a canvas. `mirror` flips it so it moves like a mirror. */
+export function drawFaceOutline(
+  ctx: CanvasRenderingContext2D,
+  face: Record<string, number[]>,
+  w: number,
+  h: number,
+  opts: { mirror?: boolean; color?: string; accent?: string; lineWidth?: number } = {}
+): void {
+  const { mirror = true, color = '#ffffff', accent = '#FFC72C', lineWidth = 2 } = opts
+  const X = (x: number) => (mirror ? 1 - x : x) * w
+  ctx.lineWidth = lineWidth
+  ctx.lineJoin = 'round'
+  for (const [name, pts] of Object.entries(face)) {
+    if (!pts.length) continue
+    if (name === 'nose') {
+      ctx.fillStyle = accent
+      ctx.beginPath()
+      ctx.arc(X(pts[0]), pts[1] * h, lineWidth * 2.5, 0, Math.PI * 2)
+      ctx.fill()
+      continue
+    }
+    ctx.strokeStyle = name === 'lips' || name.endsWith('Eye') ? accent : color
+    ctx.beginPath()
+    ctx.moveTo(X(pts[0]), pts[1] * h)
+    for (let i = 2; i < pts.length; i += 2) ctx.lineTo(X(pts[i]), pts[i + 1] * h)
+    if (FACE_PARTS[name]?.closed) ctx.closePath()
+    ctx.stroke()
+  }
+}
