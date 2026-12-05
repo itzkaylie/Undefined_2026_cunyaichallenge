@@ -269,7 +269,7 @@ Detect video elements on the page, enable or switch caption tracks, show a trans
 
 ### Sub-Task 7 — Hands-Free Camera Controls
 
-**Status:** `[ ] pending` — when built, send head positions to `movePointer()` and gestures to `clickAtPointer()` in `pointerAssist.ts`. Use dwell or a deliberate expression for clicks, not normal blinks.
+**Status:** `[~] built, needs testing with a real webcam` — camera window `src/camera/` (MediaPipe Face Landmarker, runs in an extension page so camera permission is asked once), on-page cursor `src/content/motor/cameraCursor.ts`, feeds `pointerAssist.ts`. Head turn moves the cursor (nose position relative to eyes, calibrated on start), chosen gesture (open mouth / smile / raise eyebrows) clicks, top/bottom screen edge scrolls, eyes closed 2 s pauses. Setup: `npm install` runs `scripts/setup-camera.mjs`, which copies MediaPipe WASM and downloads the face model into `public/mediapipe/`. On-screen keyboard not built.
 
 **Intent:**
 Use the device camera and MediaPipe FaceMesh to let users control a virtual cursor via head movement, trigger clicks via blink, and open an on-screen keyboard via mouth-open gesture.

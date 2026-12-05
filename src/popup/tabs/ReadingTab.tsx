@@ -55,6 +55,8 @@ export default function ReadingTab() {
           onChange={({ value }) => setReading({ fontSize: value })}
           minLabel="14px"
           maxLabel="28px"
+          formatLabel={(_value: number, label?: string) => label ?? ''}
+          hideTextInput
         />
 
         {/* Font family */}
@@ -95,6 +97,8 @@ export default function ReadingTab() {
           onChange={({ value }) => setReading({ lineHeight: value })}
           minLabel="1.2×"
           maxLabel="2.0×"
+          formatLabel={(_value: number, label?: string) => label ?? ''}
+          hideTextInput
         />
 
         {/* Simplify page */}

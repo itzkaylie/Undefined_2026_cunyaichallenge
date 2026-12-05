@@ -11,5 +11,11 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    rollupOptions: {
+      // Pages not listed in manifest.json must be added here to be built
+      input: {
+        camera: 'src/camera/index.html',
+      },
+    },
   },
 })

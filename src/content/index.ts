@@ -7,6 +7,7 @@ import { simplifyPage, unsimplifyPage } from './reading/simplify'
 import { stop as ttsStop } from './reading/tts'
 import { updateVoice } from './voice'
 import { updatePointerAssist } from './motor/pointerAssist'
+import { initCameraCursor } from './motor/cameraCursor'
 
 const TOOLBAR_HOST_ID = 'accessibob-tts-toolbar'
 
@@ -50,6 +51,9 @@ async function applyAll() {
   updateVoice(prefs.voice)
   updatePointerAssist(prefs.pointer)
 }
+
+// Listen for the head control (camera) window
+initCameraCursor()
 
 // Apply on load
 applyAll()

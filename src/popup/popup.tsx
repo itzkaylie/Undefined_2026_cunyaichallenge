@@ -18,7 +18,7 @@ function VideoTab() {
 export default function Popup() {
   return (
     <div style={{ width: '360px', minHeight: '500px', display: 'flex', flexDirection: 'column' }}>
-      <Header aria-label="AccessiBob">
+      <Header aria-label="AccessiBob" style={{ position: 'relative' }}>
         <HeaderName prefix="">AccessiBob</HeaderName>
         <Button
           hasIconOnly

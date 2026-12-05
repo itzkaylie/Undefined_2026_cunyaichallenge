@@ -11,4 +11,15 @@ chrome.runtime.onInstalled.addListener((details) => {
   chrome.storage.local.set({ onboardingComplete: false })
 })
 
+// When the head control window is closed, turn the camera setting off.
+chrome.windows.onRemoved.addListener((windowId) => {
+  chrome.storage.local.get('cameraWindowId', ({ cameraWindowId }) => {
+    if (cameraWindowId !== windowId) return
+    chrome.storage.local.remove('cameraWindowId')
+    chrome.storage.sync.get('camera', ({ camera }) => {
+      chrome.storage.sync.set({ camera: { ...DEFAULT_PREFERENCES.camera, ...camera, enabled: false } })
+    })
+  })
+})
+
 export {}

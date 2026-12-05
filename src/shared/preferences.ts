@@ -22,11 +22,14 @@ export interface VideoPreferences {
   captionLanguage: string   // BCP-47 language tag, e.g. 'en', 'es'
 }
 
+export type ClickGesture = 'mouth' | 'smile' | 'brows' | 'none'
+
 export interface CameraPreferences {
   enabled: boolean
+  clickGesture: ClickGesture // facial gesture that clicks ('none' = use dwell click only)
   blinkDwellMs: number      // ms both eyes must be closed to trigger click
   cursorSensitivity: number // 0.1–2.0 multiplier
-  mouthThreshold: number    // 0.0–1.0 mouth-open ratio
+  mouthThreshold: number    // 0.0–1.0 how strong a gesture must be to count
 }
 
 /** Pointer assist ("magnetic cursor") — works with a mouse, a trackpad,
@@ -73,6 +76,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   },
   camera: {
     enabled: false,
+    clickGesture: 'mouth',
     blinkDwellMs: 400,
     cursorSensitivity: 1.0,
     mouthThreshold: 0.5,
