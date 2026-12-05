@@ -29,7 +29,17 @@ export interface CameraPreferences {
   mouthThreshold: number    // 0.0–1.0 mouth-open ratio
 }
 
+/** Pointer assist ("magnetic cursor") — works with a mouse, a trackpad,
+ *  or any built-in head/eye pointer (Apple, Windows, ChromeOS). */
+export interface PointerPreferences {
+  magnetEnabled: boolean     // snap to the nearest button/link and highlight it
+  magnetRadius: number       // px — how far away a target can be and still snap
+  dwellClickEnabled: boolean // click automatically after resting on a target
+  dwellMs: number            // ms to rest on a target before it is clicked
+}
+
 export interface UserPreferences {
+  pointer: PointerPreferences
   reading: ReadingPreferences
   voice: VoicePreferences
   video: VideoPreferences
@@ -37,6 +47,12 @@ export interface UserPreferences {
 }
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
+  pointer: {
+    magnetEnabled: false,
+    magnetRadius: 60,
+    dwellClickEnabled: false,
+    dwellMs: 1200,
+  },
   reading: {
     ttsEnabled: false,
     fontSize: 16,

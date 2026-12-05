@@ -1,17 +1,8 @@
 import { Tabs, Tab, TabList, TabPanels, TabPanel, Header, HeaderName, Button } from '@carbon/react'
 import { Settings } from '@carbon/icons-react'
 import ReadingTab from './tabs/ReadingTab'
-
-function VoiceTab() {
-  return (
-    <section>
-      <h2 className="cds--productive-heading-02">Voice Navigation</h2>
-      <p className="cds--body-short-01" style={{ marginTop: '8px', color: '#57606a' }}>
-        Voice commands and dictation controls coming soon.
-      </p>
-    </section>
-  )
-}
+import VoiceTab from './tabs/VoiceTab'
+import HandsFreeTab from './tabs/HandsFreeTab'
 
 function VideoTab() {
   return (
@@ -19,17 +10,6 @@ function VideoTab() {
       <h2 className="cds--productive-heading-02">Video Accessibility</h2>
       <p className="cds--body-short-01" style={{ marginTop: '8px', color: '#57606a' }}>
         Captions, transcripts, and ASL controls coming soon.
-      </p>
-    </section>
-  )
-}
-
-function CameraTab() {
-  return (
-    <section>
-      <h2 className="cds--productive-heading-02">Hands-Free Camera</h2>
-      <p className="cds--body-short-01" style={{ marginTop: '8px', color: '#57606a' }}>
-        Head pointer, blink-to-click, and on-screen keyboard coming soon.
       </p>
     </section>
   )
@@ -53,16 +33,16 @@ export default function Popup() {
 
       <Tabs>
         <TabList aria-label="Feature areas" contained>
-          <Tab>Reading</Tab>
+          <Tab>Hands-free</Tab>
           <Tab>Voice</Tab>
+          <Tab>Reading</Tab>
           <Tab>Video</Tab>
-          <Tab>Camera</Tab>
         </TabList>
         <TabPanels>
-          <TabPanel><ReadingTab /></TabPanel>
+          <TabPanel><HandsFreeTab /></TabPanel>
           <TabPanel><VoiceTab /></TabPanel>
+          <TabPanel><ReadingTab /></TabPanel>
           <TabPanel><VideoTab /></TabPanel>
-          <TabPanel><CameraTab /></TabPanel>
         </TabPanels>
       </Tabs>
     </div>

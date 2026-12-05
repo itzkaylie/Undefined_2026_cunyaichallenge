@@ -5,6 +5,8 @@ import { getPreferences } from '../shared/storage'
 import { applyDisplayPreferences } from './reading/display'
 import { simplifyPage, unsimplifyPage } from './reading/simplify'
 import { stop as ttsStop } from './reading/tts'
+import { updateVoice } from './voice'
+import { updatePointerAssist } from './motor/pointerAssist'
 
 const TOOLBAR_HOST_ID = 'accessibob-tts-toolbar'
 
@@ -44,6 +46,9 @@ async function applyAll() {
   } else {
     unsimplifyPage()
   }
+
+  updateVoice(prefs.voice)
+  updatePointerAssist(prefs.pointer)
 }
 
 // Apply on load

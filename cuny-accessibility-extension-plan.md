@@ -204,7 +204,7 @@ Implement the content-script side of all reading and display options: text-to-sp
 
 ### Sub-Task 5 — Voice Navigation & Dictation
 
-**Status:** `[ ] pending`
+**Status:** `[x] done` — uses Chrome's built-in speech recognition (Web Speech API); watsonx STT not added. Files: `src/content/voice/` (recognition, commands, dictation, micIndicator, index) and `src/popup/tabs/VoiceTab.tsx`. The mic badge is plain DOM instead of a React island so it loads instantly.
 
 **Intent:**
 Let users speak commands to scroll, click links and buttons, open URLs, and dictate text into any input field — using the Web Speech API for recognition and watsonx Speech-to-Text as an optional higher-accuracy alternative.
@@ -259,9 +259,17 @@ Detect video elements on the page, enable or switch caption tracks, show a trans
 
 ---
 
+### Sub-Task 6.5 — Pointer Assist ("Magnetic Cursor")
+
+**Status:** `[x] done` — `src/content/motor/pointerAssist.ts`, popup `src/popup/tabs/HandsFreeTab.tsx`, settings in `UserPreferences.pointer`.
+
+**Intent:** Built-in head/eye pointers (Apple, Windows, ChromeOS) move a cursor but don't know where buttons are. AccessiBob runs inside the page, so it highlights the nearest button/link, turns clicks near a target into clicks on it (bigger effective targets), and can click by dwelling. Works with a mouse, trackpad, or any OS head/eye pointer today; the camera pointer (Sub-Task 7) will feed the same engine through `movePointer(x, y)` and `clickAtPointer()`. Voice command "click" clicks whatever the pointer is on.
+
+---
+
 ### Sub-Task 7 — Hands-Free Camera Controls
 
-**Status:** `[ ] pending`
+**Status:** `[ ] pending` — when built, send head positions to `movePointer()` and gestures to `clickAtPointer()` in `pointerAssist.ts`. Use dwell or a deliberate expression for clicks, not normal blinks.
 
 **Intent:**
 Use the device camera and MediaPipe FaceMesh to let users control a virtual cursor via head movement, trigger clicks via blink, and open an on-screen keyboard via mouth-open gesture.

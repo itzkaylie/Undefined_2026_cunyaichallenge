@@ -10,6 +10,7 @@ interface RecommendationProps {
 }
 
 interface ToggleState {
+  magnet: boolean
   tts: boolean
   highContrast: boolean
   simplify: boolean
@@ -24,6 +25,7 @@ export default function Recommendation({ recommendation, onDone }: Recommendatio
   const rec = recommendation
 
   const [toggles, setToggles] = useState<ToggleState>({
+    magnet: rec.pointer.magnetEnabled,
     tts: rec.reading.ttsEnabled,
     highContrast: rec.reading.contrast !== 'normal',
     simplify: rec.reading.simplifyEnabled,
@@ -45,6 +47,10 @@ export default function Recommendation({ recommendation, onDone }: Recommendatio
     setError(null)
     try {
       await setPreferences({
+        pointer: {
+          ...rec.pointer,
+          magnetEnabled: toggles.magnet,
+        },
         reading: {
           ...rec.reading,
           ttsEnabled: toggles.tts,
@@ -88,6 +94,14 @@ export default function Recommendation({ recommendation, onDone }: Recommendatio
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        <Toggle
+          id="toggle-magnet"
+          labelText="Magnetic click targets"
+          labelA="Off"
+          labelB="On"
+          toggled={toggles.magnet}
+          onToggle={() => toggle('magnet')}
+        />
         <Toggle
           id="toggle-tts"
           labelText="Text-to-speech"

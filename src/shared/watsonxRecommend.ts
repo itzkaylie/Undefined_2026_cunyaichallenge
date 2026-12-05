@@ -14,6 +14,10 @@ function checkboxFallback(input: string): Recommendation {
   const hasCognitive = lower.includes('cognitive') || lower.includes('reading') || lower.includes('dyslexia') || lower.includes('focus') || lower.includes('attention')
 
   return {
+    pointer: {
+      ...DEFAULT_PREFERENCES.pointer,
+      magnetEnabled: hasMotor,
+    },
     reading: {
       ...DEFAULT_PREFERENCES.reading,
       ttsEnabled: hasVision || hasCognitive,
@@ -61,6 +65,7 @@ The student has described their accessibility needs as follows:
 
 Based on this, return ONLY a valid JSON object (no explanation, no markdown) with the following structure:
 {
+  "pointer": { "magnetEnabled": boolean, "dwellClickEnabled": boolean },
   "reading": { "ttsEnabled": boolean, "fontSize": number (14-28), "contrast": "normal"|"high"|"dark", "simplifyEnabled": boolean },
   "voice": { "commandsEnabled": boolean, "dictationEnabled": boolean },
   "video": { "captionsEnabled": boolean, "transcriptEnabled": boolean },
@@ -122,6 +127,7 @@ export async function getRecommendation(input: string): Promise<Recommendation> 
     const parsed = JSON.parse(raw.slice(jsonStart)) as Partial<Recommendation>
 
     return {
+      pointer: { ...DEFAULT_PREFERENCES.pointer, ...(parsed.pointer ?? {}) },
       reading: { ...DEFAULT_PREFERENCES.reading, ...(parsed.reading ?? {}) },
       voice: { ...DEFAULT_PREFERENCES.voice, ...(parsed.voice ?? {}) },
       video: { ...DEFAULT_PREFERENCES.video, ...(parsed.video ?? {}) },
