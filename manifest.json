@@ -34,11 +34,8 @@
     "tabs",
     "scripting"
   ],
-  "optional_permissions": [
-    "camera",
-    "microphone"
-  ],
   "host_permissions": [
+    "https://generativelanguage.googleapis.com/*",
     "https://iam.cloud.ibm.com/*",
     "https://us-south.ml.cloud.ibm.com/*",
     "https://api.us-south.speech-to-text.watson.cloud.ibm.com/*"

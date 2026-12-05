@@ -92,7 +92,7 @@ function ensureWidget(): void {
   Object.assign(widget.style, {
     position: 'fixed',
     left: '16px',
-    bottom: '84px', // above the read-aloud toolbar
+    bottom: '16px', // moved above the read-aloud toolbar by positionWidget()
     width: '160px',
     padding: '8px',
     boxSizing: 'border-box',
@@ -143,8 +143,18 @@ function fitToBox(face: Record<string, number[]>): Record<string, number[]> {
   return out
 }
 
+/** Sit just above the read-aloud toolbar if it's showing, otherwise in the corner. */
+function positionWidget(): void {
+  if (!widget) return
+  const toolbar = document.querySelector('#accessibob-tts-toolbar [role="toolbar"]')
+  const rect = toolbar?.getBoundingClientRect()
+  const bottom = rect && rect.height > 0 ? innerHeight - rect.top + 10 : 16
+  widget.style.bottom = `${Math.round(bottom)}px`
+}
+
 function updateWidget(msg: HeadMessage): void {
   ensureWidget()
+  positionWidget()
   if (!widgetCanvas || !widgetStatus || !widgetMeter || !widgetMark) return
   const ctx = widgetCanvas.getContext('2d')
   if (ctx) {

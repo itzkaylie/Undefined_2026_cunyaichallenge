@@ -1,22 +1,34 @@
 // HandsFreeTab — popup controls for motor accessibility:
-// pointer assist (magnetic targets, dwell click) and camera head control.
+// camera head control and pointer assist (magnetic targets, dwell click).
+// Main switches are at the top; fine-tuning lives in the "Adjust" sections
+// so the popup fits without scrolling.
 
-import { Toggle, Slider, Stack, Button, Select, SelectItem } from '@carbon/react'
+import { useEffect } from 'react'
+import { Toggle, Slider, Stack, Button, Select, SelectItem, Accordion, AccordionItem } from '@carbon/react'
 import { usePreferences } from '../../shared/usePreferences'
 import type { ClickGesture } from '../../shared/preferences'
 
 const sliderLabel = (_value: number, label?: string) => label ?? ''
 
+/** The open head control window's id, or undefined if it isn't really open. */
+async function liveCameraWindowId(): Promise<number | undefined> {
+  const { cameraWindowId } = await chrome.storage.local.get('cameraWindowId')
+  if (typeof cameraWindowId !== 'number') return undefined
+  try {
+    await chrome.windows.get(cameraWindowId)
+    return cameraWindowId
+  } catch {
+    chrome.storage.local.remove('cameraWindowId')
+    return undefined
+  }
+}
+
 /** Open the head control window, or bring it to the front if it's already open. */
 async function openHeadControl() {
-  const { cameraWindowId } = await chrome.storage.local.get('cameraWindowId')
-  if (typeof cameraWindowId === 'number') {
-    try {
-      await chrome.windows.update(cameraWindowId, { focused: true })
-      return
-    } catch {
-      // It was closed — open a new one below.
-    }
+  const id = await liveCameraWindowId()
+  if (id !== undefined) {
+    await chrome.windows.update(id, { focused: true })
+    return
   }
   await chrome.windows.create({
     url: chrome.runtime.getURL('src/camera/index.html'),
@@ -30,10 +42,10 @@ async function openHeadControl() {
 }
 
 async function closeHeadControl() {
-  const { cameraWindowId } = await chrome.storage.local.get('cameraWindowId')
-  if (typeof cameraWindowId === 'number') {
+  const id = await liveCameraWindowId()
+  if (id !== undefined) {
     try {
-      await chrome.windows.remove(cameraWindowId)
+      await chrome.windows.remove(id)
     } catch {
       // Already closed
     }
@@ -52,6 +64,16 @@ export default function HandsFreeTab() {
     updatePrefs({ camera: { ...c, ...patch } })
   }
 
+  // If the setting says "on" but the camera window was closed (e.g. Chrome
+  // restarted), fix the setting so the button doesn't get stuck on "Stop".
+  useEffect(() => {
+    if (!c.enabled) return
+    liveCameraWindowId().then((id) => {
+      if (id === undefined) setCamera({ enabled: false })
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [c.enabled])
+
   async function startHeadControl() {
     // Head control works best with the magnet on (big targets, no precise aim needed)
     if (!p.magnetEnabled) setPointer({ magnetEnabled: true })
@@ -59,19 +81,12 @@ export default function HandsFreeTab() {
   }
 
   return (
-    <section style={{ padding: '16px' }}>
-      <h2 className="cds--productive-heading-02" style={{ marginBottom: '8px' }}>
-        Hands-Free
-      </h2>
-
-      <Stack gap={6}>
-        {/* ── Head control (camera) ───────────────────────────── */}
+    <section style={{ padding: '12px 16px 16px' }}>
+      <Stack gap={5}>
+        {/* ── Main switches ───────────────────────────────────── */}
         <div>
-          <h3 className="cds--productive-heading-01" style={{ marginBottom: '4px' }}>
-            Head control
-          </h3>
-          <p className="cds--body-short-01" style={{ marginBottom: '12px', color: '#525252' }}>
-            Move the cursor by turning your head. Uses your webcam — video stays on this computer.
+          <p className="cds--body-short-01" style={{ marginBottom: '8px', color: '#525252' }}>
+            Move the cursor by turning your head. Video stays on this computer.
           </p>
           {c.enabled ? (
             <Button kind="danger--tertiary" size="sm" onClick={closeHeadControl}>
@@ -84,58 +99,6 @@ export default function HandsFreeTab() {
           )}
         </div>
 
-        <Select
-          id="click-gesture-select"
-          labelText="Click by"
-          value={c.clickGesture}
-          onChange={(e) => setCamera({ clickGesture: e.target.value as ClickGesture })}
-        >
-          <SelectItem value="mouth" text="Opening your mouth" />
-          <SelectItem value="smile" text="Smiling" />
-          <SelectItem value="brows" text="Raising your eyebrows" />
-          <SelectItem value="none" text="Dwell only (no gesture)" />
-        </Select>
-
-        <Slider
-          id="head-sensitivity-slider"
-          labelText="Head pointer speed"
-          min={0.4}
-          max={2}
-          step={0.1}
-          value={c.cursorSensitivity}
-          onChange={({ value }) => setCamera({ cursorSensitivity: value })}
-          minLabel="Slow"
-          maxLabel="Fast"
-          formatLabel={sliderLabel}
-          hideTextInput
-        />
-
-        {c.clickGesture !== 'none' && (
-          <Slider
-            id="gesture-threshold-slider"
-            labelText="Gesture needed to click"
-            min={0.2}
-            max={0.8}
-            step={0.05}
-            value={c.mouthThreshold}
-            onChange={({ value }) => setCamera({ mouthThreshold: value })}
-            minLabel="Small"
-            maxLabel="Big"
-            formatLabel={sliderLabel}
-            hideTextInput
-          />
-        )}
-
-        {/* ── Pointer assist ──────────────────────────────────── */}
-        <div>
-          <h3 className="cds--productive-heading-01" style={{ marginBottom: '4px' }}>
-            Easier clicking
-          </h3>
-          <p className="cds--body-short-01" style={{ color: '#525252' }}>
-            Works with head control, a mouse, or your computer&apos;s built-in head or eye pointer.
-          </p>
-        </div>
-
         <Toggle
           id="magnet-toggle"
           labelText="Magnetic click targets"
@@ -144,35 +107,78 @@ export default function HandsFreeTab() {
           size="sm"
         />
 
-        {p.magnetEnabled && (
-          <>
-            <p className="cds--helper-text-01" style={{ color: '#525252', marginTop: '-12px' }}>
-              The nearest button glows yellow. Clicking near it counts as clicking it.
-            </p>
+        <Toggle
+          id="dwell-toggle"
+          labelText="Dwell click (rest on a button to click it)"
+          toggled={p.dwellClickEnabled}
+          onToggle={(checked) => setPointer({ dwellClickEnabled: checked })}
+          size="sm"
+        />
 
-            <Slider
-              id="magnet-radius-slider"
-              labelText="Snap distance"
-              min={20}
-              max={150}
-              step={10}
-              value={p.magnetRadius}
-              onChange={({ value }) => setPointer({ magnetRadius: value })}
-              minLabel="Near"
-              maxLabel="Far"
-              formatLabel={sliderLabel}
-              hideTextInput
-            />
+        {/* ── Fine-tuning (collapsed) ─────────────────────────── */}
+        <Accordion size="sm">
+          <AccordionItem title="Adjust head control">
+            <Stack gap={5}>
+              <Select
+                id="click-gesture-select"
+                labelText="Click by"
+                value={c.clickGesture}
+                onChange={(e) => setCamera({ clickGesture: e.target.value as ClickGesture })}
+              >
+                <SelectItem value="mouth" text="Opening your mouth" />
+                <SelectItem value="smile" text="Smiling" />
+                <SelectItem value="brows" text="Raising your eyebrows" />
+                <SelectItem value="none" text="Dwell only (no gesture)" />
+              </Select>
 
-            <Toggle
-              id="dwell-toggle"
-              labelText="Dwell click (rest on a button to click it)"
-              toggled={p.dwellClickEnabled}
-              onToggle={(checked) => setPointer({ dwellClickEnabled: checked })}
-              size="sm"
-            />
+              <Slider
+                id="head-sensitivity-slider"
+                labelText="Head pointer speed"
+                min={0.4}
+                max={2}
+                step={0.1}
+                value={c.cursorSensitivity}
+                onChange={({ value }) => setCamera({ cursorSensitivity: value })}
+                minLabel="Slow"
+                maxLabel="Fast"
+                formatLabel={sliderLabel}
+                hideTextInput
+              />
 
-            {p.dwellClickEnabled && (
+              {c.clickGesture !== 'none' && (
+                <Slider
+                  id="gesture-threshold-slider"
+                  labelText="Gesture needed to click"
+                  min={0.2}
+                  max={0.8}
+                  step={0.05}
+                  value={c.mouthThreshold}
+                  onChange={({ value }) => setCamera({ mouthThreshold: value })}
+                  minLabel="Small"
+                  maxLabel="Big"
+                  formatLabel={sliderLabel}
+                  hideTextInput
+                />
+              )}
+            </Stack>
+          </AccordionItem>
+
+          <AccordionItem title="Adjust clicking">
+            <Stack gap={5}>
+              <Slider
+                id="magnet-radius-slider"
+                labelText="Snap distance"
+                min={20}
+                max={150}
+                step={10}
+                value={p.magnetRadius}
+                onChange={({ value }) => setPointer({ magnetRadius: value })}
+                minLabel="Near"
+                maxLabel="Far"
+                formatLabel={sliderLabel}
+                hideTextInput
+              />
+
               <Slider
                 id="dwell-time-slider"
                 labelText="Dwell time"
@@ -186,13 +192,12 @@ export default function HandsFreeTab() {
                 formatLabel={sliderLabel}
                 hideTextInput
               />
-            )}
-          </>
-        )}
+            </Stack>
+          </AccordionItem>
+        </Accordion>
 
         <p className="cds--helper-text-01" style={{ color: '#525252' }}>
-          Tips: look at the top or bottom edge of the screen to scroll. Close your eyes for
-          2 seconds to pause. With Voice commands on, say <strong>&ldquo;click&rdquo;</strong>.
+          Look at the top or bottom edge to scroll. Close your eyes for 2 seconds to pause.
         </p>
       </Stack>
     </section>
