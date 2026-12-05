@@ -1,132 +1,87 @@
-import React, { useState } from 'react'
-import {
-  Checkbox,
-  TextArea,
-  Button,
-  InlineLoading,
-  InlineNotification,
-} from '@carbon/react'
+// First-time setup: Bob asks what's hard, and Gemini (or a simple fallback)
+// recommends which tools to turn on. Styled to match the team's art (bobTheme).
+
+import { useState } from 'react'
 import { getRecommendation, type Recommendation } from '../shared/watsonxRecommend'
+import { BOB_CSS } from './bobTheme'
 
 interface OnboardingProps {
   onComplete: (rec: Recommendation) => void
   onSkip: () => void
 }
 
+// Motor first: that's who AccessiBob is built for. `need` is what's sent to the AI.
+const CHOICES = [
+  { key: 'motor', text: 'Using a mouse or keyboard is hard', need: 'limited mobility' },
+  { key: 'vision', text: 'Seeing the screen is hard', need: 'vision difficulties' },
+  { key: 'cognitive', text: 'Reading or focusing is hard', need: 'cognitive/reading difficulties' },
+  { key: 'hearing', text: 'Hearing is hard', need: 'hearing difficulties' },
+] as const
+
 export default function Onboarding({ onComplete, onSkip }: OnboardingProps) {
-  const [vision, setVision] = useState(false)
-  const [hearing, setHearing] = useState(false)
-  const [motor, setMotor] = useState(false)
-  const [cognitive, setCognitive] = useState(false)
+  const [picked, setPicked] = useState<Record<string, boolean>>({})
   const [freeText, setFreeText] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   async function handleSubmit() {
+    if (loading) return
     setError(null)
     setLoading(true)
-
-    const categories: string[] = []
-    if (vision) categories.push('vision difficulties')
-    if (hearing) categories.push('hearing difficulties')
-    if (motor) categories.push('limited mobility')
-    if (cognitive) categories.push('cognitive/reading difficulties')
-
+    const categories = CHOICES.filter((c) => picked[c.key]).map((c) => c.need)
     const input = [categories.join(', '), freeText.trim()].filter(Boolean).join('. ')
-    const finalInput = input || 'general accessibility needs'
-
     try {
-      const rec = await getRecommendation(finalInput)
-      onComplete(rec)
+      onComplete(await getRecommendation(input || 'general accessibility needs'))
     } catch {
-      setError('Something went wrong. Please try again or skip setup.')
+      setError('Something went wrong. Try again, or skip setup.')
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <div style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      <div>
-        <h1 className="cds--productive-heading-03" style={{ color: '#003B71' }}>
-          Welcome to AccessiBob
-        </h1>
-        <p className="cds--body-short-01" style={{ marginTop: '8px', color: '#57606a' }}>
-          Tell us about your accessibility needs and we'll recommend settings for you.
-        </p>
+    <div className="bob-screen">
+      <style>{BOB_CSS}</style>
+      <div className="bob-card">
+        <img className="bob-head" src="/ui/bob-large.png" alt="" />
+        <h1 className="bob-title">Hi! I'm Bob.</h1>
+        <p className="bob-sub">Tell me what's hard for you, and I'll set myself up to help.</p>
+
+        <div className="bob-choices" role="group" aria-label="What's hard for you? Pick all that apply">
+          {CHOICES.map((c) => (
+            <button
+              key={c.key}
+              type="button"
+              className="bob-choice"
+              aria-pressed={!!picked[c.key]}
+              onClick={() => setPicked((p) => ({ ...p, [c.key]: !p[c.key] }))}
+            >
+              <span className="bob-box" aria-hidden="true">{picked[c.key] ? '✓' : ''}</span>
+              {c.text}
+            </button>
+          ))}
+        </div>
+
+        <label className="bob-label" htmlFor="bob-more">Anything else? (optional)</label>
+        <textarea
+          id="bob-more"
+          className="bob-text"
+          placeholder="e.g. my hands shake, I get tired using a mouse…"
+          value={freeText}
+          onChange={(e) => setFreeText(e.target.value)}
+        />
+
+        {error && <p className="bob-error" role="alert">{error}</p>}
+
+        {loading ? (
+          <p className="bob-thinking" role="status"><img src="/ui/bob.png" alt="" /> Bob is thinking…</p>
+        ) : (
+          <button type="button" className="bob-go" onClick={handleSubmit}>
+            <span aria-hidden="true">▶</span> Set me up
+          </button>
+        )}
+        <button type="button" className="bob-skip" onClick={onSkip}>Skip for now</button>
       </div>
-
-      <fieldset style={{ border: 'none', padding: 0, margin: 0 }}>
-        <legend className="cds--label" style={{ marginBottom: '8px', fontWeight: 600 }}>
-          Which of these apply to you? (check all that apply)
-        </legend>
-        <Checkbox
-          id="cb-vision"
-          labelText="I have vision difficulties"
-          checked={vision}
-          onChange={(_e: React.ChangeEvent<HTMLInputElement>, { checked }: { checked: boolean }) => setVision(checked)}
-        />
-        <Checkbox
-          id="cb-hearing"
-          labelText="I have hearing difficulties"
-          checked={hearing}
-          onChange={(_e: React.ChangeEvent<HTMLInputElement>, { checked }: { checked: boolean }) => setHearing(checked)}
-        />
-        <Checkbox
-          id="cb-motor"
-          labelText="I have limited mobility"
-          checked={motor}
-          onChange={(_e: React.ChangeEvent<HTMLInputElement>, { checked }: { checked: boolean }) => setMotor(checked)}
-        />
-        <Checkbox
-          id="cb-cognitive"
-          labelText="I have cognitive/reading difficulties"
-          checked={cognitive}
-          onChange={(_e: React.ChangeEvent<HTMLInputElement>, { checked }: { checked: boolean }) => setCognitive(checked)}
-        />
-      </fieldset>
-
-      <TextArea
-        id="onboarding-freetext"
-        labelText="Anything else you'd like to tell us? (optional)"
-        placeholder="e.g. I use a screen reader, I find small text hard to read…"
-        rows={3}
-        value={freeText}
-        onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setFreeText(e.target.value)}
-      />
-
-      {error && (
-        <InlineNotification
-          kind="error"
-          title="Error"
-          subtitle={error}
-          lowContrast
-        />
-      )}
-
-      {loading ? (
-        <InlineLoading description="Getting your recommendations…" />
-      ) : (
-        <Button onClick={handleSubmit} style={{ width: '100%' }}>
-          Get my recommendations
-        </Button>
-      )}
-
-      <button
-        type="button"
-        onClick={onSkip}
-        style={{
-          background: 'none',
-          border: 'none',
-          color: '#0f62fe',
-          cursor: 'pointer',
-          fontSize: '14px',
-          padding: 0,
-          textAlign: 'center',
-        }}
-      >
-        Skip and configure manually
-      </button>
     </div>
   )
 }

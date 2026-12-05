@@ -73,6 +73,11 @@ class OneEuro {
   private t = 0
   constructor(readonly minCutoff: number, private beta: number, private dCutoff = 1) {}
 
+  /** Smoothed speed (units per second), used to lead the cursor a little. */
+  get velocity(): number {
+    return this.dx
+  }
+
   private static alpha(cutoff: number, dt: number): number {
     const tau = 1 / (2 * Math.PI * cutoff)
     return 1 / (1 + tau / dt)
@@ -100,7 +105,24 @@ class OneEuro {
 }
 
 /** Smoothing presets: [minCutoff, beta]. Lower = steadier but slightly slower. */
-const STEADINESS: Record<number, [number, number]> = { 1: [0.6, 1.5], 2: [0.3, 1], 3: [0.15, 0.7] }
+// One Euro filter settings [minCutoff Hz, beta] per steadiness level.
+// The dead zone below now handles shaking, so smoothing can be light:
+// after a slow move, the cursor arrives ~0.15 s after your head stops (was ~0.5 s).
+const STEADINESS: Record<number, [number, number]> = { 1: [1.5, 3], 2: [1.0, 2], 3: [0.6, 1.5] }
+
+/**
+ * Dead zone (fraction of the screen) per steadiness level. Tiny shakes inside
+ * it are ignored; a real move passes straight through (at most this much behind).
+ * 0.004 ≈ 6 px on a laptop screen.
+ */
+const DEAD_ZONE: Record<number, number> = { 1: 0.0035, 2: 0.0055, 3: 0.007 }
+
+/** Moves only when the input leaves a small window around the output (hysteresis). */
+function deadZone(out: number, input: number, size: number): number {
+  if (input > out + size) return input - size
+  if (input < out - size) return input + size
+  return out
+}
 
 /**
  * Turns head poses into a smooth on-screen position (0–1 on each axis).
@@ -110,11 +132,13 @@ export class HeadPointer {
   private center: HeadPose | null = null
   private calib: HeadPose[] = []
   private readonly calibFrames: number
-  private fx = new OneEuro(0.3, 1) // tuned: steady when still, ~0.1 s for big moves
-  private fy = new OneEuro(0.3, 1)
+  private fx = new OneEuro(1.0, 2) // level 2 (see STEADINESS)
+  private fy = new OneEuro(1.0, 2)
+  private dead = DEAD_ZONE[2]
 
   /** 1 = quick, 2 = balanced (default), 3 = steady. */
   setSteadiness(level: number): void {
+    this.dead = DEAD_ZONE[level] ?? DEAD_ZONE[2]
     const [minCutoff, beta] = STEADINESS[level] ?? STEADINESS[2]
     if (this.fx.minCutoff === minCutoff) return
     this.fx = new OneEuro(minCutoff, beta)
@@ -129,6 +153,19 @@ export class HeadPointer {
 
   get calibrated(): boolean {
     return this.center !== null
+  }
+
+  /** The learned "straight ahead" pose (null while calibrating). */
+  getCenter(): HeadPose | null {
+    return this.center ? { ...this.center } : null
+  }
+
+  /** Use a "straight ahead" pose learned earlier (e.g. on the previous page). */
+  setCenter(center: HeadPose): void {
+    this.center = { dx: center.dx, dy: center.dy }
+    this.calib = []
+    this.fx.reset()
+    this.fy.reset()
   }
 
   /** Start calibrating again: the next few frames become the new centre. */
@@ -161,9 +198,24 @@ export class HeadPointer {
     // nose toward the image's left, so x is flipped. Up/down range is smaller
     // than left/right, so it gets extra gain.
     const targetX = clamp(0.5 - (pose.dx - this.center.dx) * gain, 0, 1)
-    const targetY = clamp(0.5 + (pose.dy - this.center.dy) * gain * 1.6, 0, 1)
-    this.x = clamp(this.fx.filter(targetX, tMs), 0, 1)
-    this.y = clamp(this.fy.filter(targetY, tMs), 0, 1)
+    // Looking down is a smaller movement than looking up (the webcam sits above
+    // the screen), so downward gets extra gain: the bottom of the screen is reachable.
+    const vy = pose.dy - this.center.dy
+    const targetY = clamp(0.5 + vy * gain * 1.6 * (vy > 0 ? 1.5 : 1), 0, 1)
+    // Lead the cursor ~30 ms in the direction you're moving, to make up for the
+    // camera + tracking delay (the cursor feels attached to your head).
+    // Only during a real movement: when the head is nearly still, leading would
+    // just amplify camera noise.
+    const lead = (v: number) => {
+      const speed = Math.abs(v)
+      const k = clamp((speed - 0.25) / 0.5, 0, 1) // 0 below 0.25 screens/s, full above 0.75
+      return clamp(v, -3, 3) * 0.03 * k
+    }
+    const fx = this.fx.filter(targetX, tMs) + lead(this.fx.velocity)
+    const fy = this.fy.filter(targetY, tMs) + lead(this.fy.velocity)
+    // Ignore tiny shakes; up/down gets a slightly bigger zone (it's noisier)
+    this.x = clamp(deadZone(this.x, fx, this.dead), 0, 1)
+    this.y = clamp(deadZone(this.y, fy, this.dead * 1.3), 0, 1)
     return { x: this.x, y: this.y }
   }
 }
@@ -428,5 +480,58 @@ export function drawFaceOutline(
     for (let i = 2; i < pts.length; i += 2) ctx.lineTo(X(pts[i]), pts[i + 1] * h)
     if (FACE_PARTS[name]?.closed) ctx.closePath()
     ctx.stroke()
+  }
+}
+
+// ─── Eyebrows ───────────────────────────────────────────────────────────────
+
+/**
+ * How raised the eyebrows are: 0 = this person's normal resting brows,
+ * 1 = clearly raised. Learns the resting position (people's faces, and
+ * glasses, differ a lot), and combines two signals:
+ *   - MediaPipe's "brows up" blendshapes
+ *   - the measured gap between eyebrow and eyelid, relative to eye width
+ */
+export class BrowRaiser {
+  private blendHist: number[] = []
+  private gapHist: number[] = []
+  /** True once it has learned the resting brows (about 1 second). */
+  ready = false
+
+  private static gap(lm: Landmark[], aspect: number): number | null {
+    // brow middle → upper eyelid, for each eye, divided by that eye's width
+    const d = (a: number, b: number) => (lm[a] && lm[b] ? Math.hypot((lm[a].x - lm[b].x) * aspect, lm[a].y - lm[b].y) : 0)
+    const left = d(105, 159) / (d(33, 133) || 1)
+    const right = d(334, 386) / (d(362, 263) || 1)
+    return left && right ? (left + right) / 2 : null
+  }
+
+  update(landmarks: Landmark[], categories: BlendshapeCategory[], aspect = 4 / 3): number {
+    const get = (name: string) => categories.find((c) => c.categoryName === name)?.score ?? 0
+    const blend = Math.max(get('browInnerUp'), (get('browOuterUpLeft') + get('browOuterUpRight')) / 2)
+    const gap = BrowRaiser.gap(landmarks, aspect)
+
+    // Remember the last ~8 seconds; resting = a low percentile, so short raises don't count
+    this.blendHist.push(blend)
+    if (gap !== null) this.gapHist.push(gap)
+    if (this.blendHist.length > 240) this.blendHist.shift()
+    if (this.gapHist.length > 240) this.gapHist.shift()
+    if (this.blendHist.length < 30) return 0
+    this.ready = true
+
+    const restBlend = pct(this.blendHist, 0.3)
+    // A clear raise lifts the blendshape by ~0.4 and the gap by ~20%
+    const fromBlend = clamp((blend - restBlend) / 0.4, 0, 1)
+    if (gap === null || this.gapHist.length < 30) return fromBlend
+    const restGap = pct(this.gapHist, 0.3)
+    const fromGap = clamp((gap / restGap - 1) / 0.2, 0, 1)
+    return (fromBlend + fromGap) / 2
+  }
+
+  /** Start learning again (e.g. after re-centering). */
+  reset(): void {
+    this.blendHist = []
+    this.gapHist = []
+    this.ready = false
   }
 }

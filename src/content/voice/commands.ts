@@ -14,6 +14,7 @@
 
 import { speak, stop as stopSpeaking } from '../reading/tts'
 import { clickAtPointer } from '../motor/pointerAssist'
+import { scrollBy, scrollToEnd } from '../scroll'
 
 /** Shortcuts for "go to <name>". Check these links work for your campus. */
 const SITE_SHORTCUTS: Record<string, string> = {
@@ -157,27 +158,34 @@ function goTo(spoken: string): string {
 
 // ─── Command table ──────────────────────────────────────────────────────────
 
-const SCROLL_STEP = () => Math.round(window.innerHeight * 0.8)
+/** "can you please scroll down for me" → "scroll down" */
+function stripFillers(p: string): string {
+  let prev
+  do {
+    prev = p
+    p = p.replace(/\.+$/, '')
+    p = p.replace(/^(hey bob|ok bob|okay bob|bob|hey|okay|ok|um+|uh+|so|and|now|please|can you|could you|would you|will you|i want to|i wanna|i d like to|id like to|let s|lets|go ahead and|just)\s+/, '')
+    p = p.replace(/\s+(please|for me|now|real quick|thanks|thank you)$/, '')
+  } while (p !== prev)
+  return p
+}
 
 export function runCommand(phrase: string): string | null {
-  const p = normalize(phrase)
+  const p = stripFillers(normalize(phrase))
 
-  // Fixed phrases
-  if (/^(scroll|page) down$|^down$/.test(p)) {
-    window.scrollBy({ top: SCROLL_STEP(), behavior: 'smooth' })
-    return 'Scrolling down'
+  // Scrolling: "scroll down", "scroll down a little", "go down", "keep scrolling", "next", "page down"…
+  const amount = /\b(a (little|bit)|a little bit|slightly|some)\b/.test(p) ? 0.35 : /\b(a lot|lots|way)\b/.test(p) ? 1.6 : 0.8
+  const SIZE = '( (a little|a bit|a little bit|slightly|some|a lot|lots|more|again|further|the page|this page|it))*'
+  const DOWN = new RegExp(`^((scroll|page|go|move|swipe) ?down|down|next( page)?|more|show (me )?more|keep (scrolling|going)|scroll|continue scrolling|lower)${SIZE}$`)
+  const UP = new RegExp(`^((scroll|page|go|move|swipe) ?up|up|back up|previous page|higher)${SIZE}$`)
+  // also anywhere in a longer request: "can you help me scroll down the page"
+  if (DOWN.test(p) || /\bscroll(ing)? (it |the page |this page |this )?down\b/.test(p)) return scrollBy(amount)
+  if (UP.test(p) || /\bscroll(ing)? (it |the page |this page |this )?up\b/.test(p)) return scrollBy(-amount)
+  if (/^(go to |scroll to |back to |jump to |take me to )?(the )?(very )?(top|beginning|start)( of (the |this )?page)?$/.test(p)) {
+    return scrollToEnd(true)
   }
-  if (/^(scroll|page) up$|^up$/.test(p)) {
-    window.scrollBy({ top: -SCROLL_STEP(), behavior: 'smooth' })
-    return 'Scrolling up'
-  }
-  if (/^(go to |scroll to )?(the )?top( of (the )?page)?$/.test(p)) {
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-    return 'Top of page'
-  }
-  if (/^(go to |scroll to )?(the )?bottom( of (the )?page)?$/.test(p)) {
-    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' })
-    return 'Bottom of page'
+  if (/^(go to |scroll to |jump to |take me to )?(the )?(very )?(bottom|end)( of (the |this )?page)?$/.test(p)) {
+    return scrollToEnd(false)
   }
   if (/^(go )?back$/.test(p)) {
     history.back()

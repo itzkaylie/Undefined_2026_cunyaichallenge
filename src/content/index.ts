@@ -68,6 +68,6 @@ chrome.storage.onChanged.addListener((_changes, area) => {
   }
 })
 
-console.log('AccessiBob loaded')
+console.log('AccessiBob loaded — build: v13 demo fixes (Dec 5)')
 
 export {}

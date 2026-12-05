@@ -6,11 +6,12 @@
 //      (say "stop dictation" to leave the text box and go back to commands)
 //   2. AccessiBob is talking right now            → ignore it (the mic hearing
 //      AccessiBob's own voice), except "stop"
+//      (but "yes" / "no" answering an offer always gets through)
 //   3. AccessiBob just offered something          → "yes" does it, "no" doesn't
 //   4. "Hey Bob, …" / "Hello, …"                  → a command if it is one, else Ask AccessiBob
 //   5. A command                                  → run it
-//   6. Anything else (5 words or fewer)           → Ask AccessiBob
-//      Longer phrases without "Hey Bob" are probably people talking nearby → ignored
+//   6. Short phrases and questions                → Ask AccessiBob
+//      Long phrases that aren't questions are probably people talking nearby → ignored quietly
 
 import type { VoicePreferences } from '../../shared/preferences'
 import { startListening, stopListening } from './recognition'
@@ -19,7 +20,7 @@ import { dictate, focusedEditable } from './dictation'
 import { showState, showMessage, setMode, removeBadge, showOfferButtons } from './micIndicator'
 import { say, setTalkBack, stopTalking, probablyEcho, lastReply } from './speech'
 import {
-  ask, afterWakeWord, greeting, yesOrNo, remember, hasOffer, clearOffer,
+  ask, afterWakeWord, greeting, yesOrNo, soundsLikeAsking, remember, hasOffer, clearOffer,
   confirmOffer, cancelOffer, onOffer, type Reply,
 } from './assistant'
 
@@ -61,19 +62,22 @@ function handlePhrase(phrase: string): void {
 
   const p = clean(phrase)
   const isStop = /^(stop|stop reading|stop talking|be quiet|quiet|cancel)$/.test(p)
+  // While AccessiBob waits for an answer, "yes" / "no" always get through,
+  // even if it still thinks it's talking (its own question never says "yes")
+  const answer = aiOn() && hasOffer() ? yesOrNo(p) : null
+  if (answer) {
+    stopTalking()
+    remember('Student', phrase)
+    return answer === 'yes' ? confirmOffer(respond) : cancelOffer(respond)
+  }
   if (probablyEcho() && !isStop) {
-    console.debug('[AccessiBob] ignored while talking:', phrase)
+    // Probably AccessiBob hearing its own voice; say so instead of failing silently
+    console.info('[AccessiBob] ignored while talking:', phrase)
+    showMessage(`(ignored “${phrase}” — I was talking)`, 3000)
     return
   }
   if (isStop) stopTalking()
   remember('Student', phrase)
-
-  // An answer to "Want me to open it?"
-  if (aiOn() && hasOffer()) {
-    const ans = yesOrNo(p)
-    if (ans === 'yes') return confirmOffer(respond)
-    if (ans === 'no') return cancelOffer(respond)
-  }
 
   if (/^(repeat|repeat that|say that again|what did you say)$/.test(p)) {
     return respond(lastReply() || 'I haven’t said anything yet.')
@@ -93,11 +97,14 @@ function handlePhrase(phrase: string): void {
   if (result) { clearOffer(); return respond(result) }
 
   if (aiOn()) {
-    if (p.split(' ').length > 5) {
-      showMessage('Start with "Hey Bob" to ask me something')
-      return
+    // Short phrases and natural questions go to the AI. Long phrases that
+    // aren't questions are probably people talking nearby: ignored quietly.
+    const words = p.split(' ').length
+    if (words <= 5 || (words <= 14 && soundsLikeAsking(p))) {
+      void ask(phrase, respond, (t) => showMessage(t, 9000))
+    } else {
+      console.info('[AccessiBob] ignored (sounded like conversation):', phrase)
     }
-    void ask(phrase, respond, (t) => showMessage(t, 9000))
     return
   }
   showMessage(`Heard "${phrase}" — not a command. Say "help".`)

@@ -11,14 +11,18 @@
 import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision'
 import { DEFAULT_PREFERENCES, type CameraPreferences } from '../shared/preferences'
 import { getPreferences, setPreferences } from '../shared/storage'
-import { headPose, HeadPointer, gestureScore, GestureTrigger, MultiBlinkTrigger, EyeCloser, faceOutline, drawFaceOutline } from './headMath'
+import { headPose, HeadPointer, gestureScore, GestureTrigger, MultiBlinkTrigger, EyeCloser, BrowRaiser, faceOutline, drawFaceOutline } from './headMath'
 
-// Three ways this page runs:
-//  - EMBEDDED: as a small panel inside the website you're using (normal case).
-//    Being part of the visible page means Chrome doesn't slow it down.
+// Four ways this page runs:
+//  - OFFSCREEN (normal case): a hidden extension page that stays open while head
+//    control is on, so the camera and tracking keep running when you change
+//    pages. Each website shows a small panel and talks to it over a private port.
+//  - EMBEDDED (fallback): a small panel inside the website you're using. Restarts
+//    on every page, so it's used only if the hidden page turns out to be slow.
 //  - GRANT: opened once as its own window, only to ask for camera permission.
-//  - window: the older separate-window mode (still works as a fallback).
-const EMBEDDED = window.top !== window
+//  - window: the older separate-window mode.
+const OFFSCREEN = new URLSearchParams(location.search).has('offscreen')
+const EMBEDDED = !OFFSCREEN && window.top !== window
 const GRANT = new URLSearchParams(location.search).has('grant')
 if (EMBEDDED) document.body.classList.add('embedded')
 
@@ -39,6 +43,7 @@ const pointer = new HeadPointer()
 const clickTrigger = new GestureTrigger(150, 700)
 const blinkTrigger = new MultiBlinkTrigger(2)
 const eyeCloser = new EyeCloser()
+const browRaiser = new BrowRaiser()
 let holdUntil = 0 // the cursor holds still during blinks (blinking shifts the eye points)
 let eyesRaisedSince: number | null = null
 let gestureHoldSince: number | null = null
@@ -55,6 +60,23 @@ let targetTabId: number | undefined
 // gesture STARTED (opening your mouth can move your head a little).
 const history: { t: number; x: number; y: number }[] = []
 
+// Raw head direction every frame (even while the cursor is held still during a
+// gesture), to tell a deliberate click from eyebrows rising as you look around.
+const poseHistory: { t: number; dx: number; dy: number }[] = []
+
+/** How far the head moved (in screen widths) from just before `since` until now. */
+function headMovedSince(since: number): number {
+  const gain = 2.5 * camPrefs.cursorSensitivity
+  const first = poseHistory.find((p) => p.t >= since - 150)
+  if (!first) return 0
+  let most = 0
+  for (const p of poseHistory) {
+    if (p.t < first.t) continue
+    most = Math.max(most, Math.hypot((p.dx - first.dx) * gain, (p.dy - first.dy) * gain * 1.6))
+  }
+  return most
+}
+
 function positionAt(t: number): { x: number; y: number } {
   for (let i = history.length - 1; i >= 0; i--) {
     if (history[i].t <= t) return history[i]
@@ -62,11 +84,63 @@ function positionAt(t: number): { x: number; y: number } {
   return history[0] ?? { x: pointer.x, y: pointer.y }
 }
 
+// ─── Remembering "straight ahead" across pages ───────────────────────────────
+// Each new page starts a new camera panel. If it re-learned "straight ahead"
+// then, it would learn whatever way your head was turned to click the link,
+// and the cursor would be off-centre on the next page. So the centre is saved
+// and reused. It's learned again only when head control is turned on, when you
+// press Re-center, or after 30 minutes without head control (you may have moved).
+
+const CENTER_KEY = 'headCenter'
+const CENTER_MAX_AGE = 30 * 60 * 1000
+let centerSaved = false
+let centerTouched = 0
+
+async function loadCenter(): Promise<void> {
+  if (OFFSCREEN) return // the hidden page keeps running across pages: nothing to restore
+  try {
+    const { headCenter } = (await chrome.storage.local.get(CENTER_KEY)) as {
+      headCenter?: { dx: number; dy: number; at: number }
+    }
+    if (headCenter && Date.now() - headCenter.at < CENTER_MAX_AGE) {
+      pointer.setCenter(headCenter)
+      centerSaved = true
+      console.info('[AccessiBob] using your saved "straight ahead" from the last page')
+    }
+  } catch {
+    // no saved centre: calibrate as usual
+  }
+}
+
+/** Save the centre once it's learned, then refresh its time now and then while in use. */
+function keepCenter(now: number): void {
+  const c = pointer.getCenter()
+  if (!c || OFFSCREEN) return
+  if (!centerSaved || now - centerTouched > 60000) {
+    centerSaved = true
+    centerTouched = now
+    Promise.resolve(chrome.storage.local.set({ [CENTER_KEY]: { ...c, at: Date.now() } })).catch(() => {})
+  }
+}
+
+/** Forget the saved centre and learn it again from the next few frames. */
+function relearnCenter(): void {
+  pointer.recenter()
+  centerSaved = false
+  if (!OFFSCREEN) Promise.resolve(chrome.storage.local.remove(CENTER_KEY)).catch(() => {})
+}
+
 const GESTURE_NAMES = { mouth: 'Open mouth', smile: 'Smile', brows: 'Raise eyebrows', blink2: 'Double blink', blink3: 'Triple blink', none: 'None (dwell only)' }
 
-function setStatus(text: string, warn = false): void {
+let lastStatus = { text: '', warn: false, needsPermission: false }
+
+function setStatus(text: string, warn = false, needsPermission = false, force = false): void {
+  const changed = text !== lastStatus.text
+  lastStatus = { text, warn, needsPermission }
   statusEl.textContent = text
   statusEl.classList.toggle('warn', warn)
+  // The hidden page has no screen of its own: tell the page's panel
+  if (OFFSCREEN && (changed || force)) sendToPage({ type: 'accessibob-status', ...lastStatus, gestureName: GESTURE_NAMES[camPrefs.clickGesture], paused })
 }
 
 // ─── Which tab to control ───────────────────────────────────────────────────
@@ -97,7 +171,113 @@ async function refreshTargetTab(): Promise<void> {
   }
 }
 
+// ─── Hidden-page mode: talking to the tab you're looking at ─────────────────
+// Each visible tab with head control on connects a port named "accessibob-head".
+// Positions go to the most recently connected one (the tab you switched to).
+let pagePorts: chrome.runtime.Port[] = []
+
+function sendToPage(message: Record<string, unknown>): void {
+  const p = pagePorts[pagePorts.length - 1]
+  if (!p) return
+  try {
+    p.postMessage(message)
+  } catch {
+    pagePorts = pagePorts.filter((x) => x !== p) // that tab went away
+  }
+}
+
+// ─── Camera preview for the panel ───────────────────────────────────────────
+// The panel shows your face through a small AccessiBob page (preview.html) that
+// connects here. We send it a small JPEG about 15 times a second, plus the outline.
+
+let previewPorts: chrome.runtime.Port[] = []
+let previewCanvas: OffscreenCanvas | null = null
+let previewBusy = false
+let lastPreviewAt = 0
+let lastFace: Record<string, number[]> | null = null
+
+function capturePreview(source: CanvasImageSource, w: number, h: number): void {
+  if (!previewPorts.length || previewBusy || !w || !h) return
+  const now = performance.now()
+  if (now - lastPreviewAt < 80) return // ~12 per second: leaves more power for tracking
+  lastPreviewAt = now
+  previewBusy = true
+  const W = 400 // sharper than before (480 made Chrome's encoder much slower)
+  const H = Math.round((W * h) / w)
+  previewCanvas ??= new OffscreenCanvas(W, H)
+  if (previewCanvas.width !== W) previewCanvas.width = W
+  if (previewCanvas.height !== H) previewCanvas.height = H
+  previewCanvas.getContext('2d')?.drawImage(source, 0, 0, W, H) // copied now; the frame can be released
+  const face = lastFace
+  previewCanvas
+    .convertToBlob({ type: 'image/jpeg', quality: 0.8 })
+    .then((blob) => new Promise<string>((res, rej) => {
+      const r = new FileReader()
+      r.onload = () => res(r.result as string)
+      r.onerror = rej
+      r.readAsDataURL(blob)
+    }))
+    .then((jpeg) => {
+      for (const p of previewPorts) {
+        try { p.postMessage({ type: 'preview', jpeg, face }) } catch { /* that tab went away */ }
+      }
+    })
+    .catch(() => {})
+    .finally(() => { previewBusy = false })
+}
+
+if (OFFSCREEN) {
+  chrome.runtime.onConnect.addListener((p) => {
+    if (p.name === 'accessibob-preview') {
+      previewPorts.push(p)
+      p.onDisconnect.addListener(() => { previewPorts = previewPorts.filter((x) => x !== p) })
+      return
+    }
+    if (p.name !== 'accessibob-head') return
+    pagePorts = pagePorts.filter((x) => x !== p).concat(p)
+    p.onDisconnect.addListener(() => { pagePorts = pagePorts.filter((x) => x !== p) })
+    p.onMessage.addListener((m: { cmd?: string }) => {
+      if (m?.cmd === 'recenter') recenter()
+      else if (m?.cmd === 'pause') togglePause()
+    })
+    // A new page: tell it what's going on right away
+    p.postMessage({ type: 'accessibob-status', ...lastStatus, gestureName: GESTURE_NAMES[camPrefs.clickGesture], paused })
+  })
+}
+
+// Fast path: when the panel is embedded in the page, the page hands us a
+// private MessagePort. Positions then go straight to the page (same tab, no trip
+// through Chrome's extension messaging), and the page's own scripts can't see them.
+let port: MessagePort | null = null
+window.addEventListener('message', (e) => {
+  if (!port && e.source === window.parent && e.data?.type === 'accessibob-port' && e.ports[0]) {
+    port = e.ports[0]
+    console.info('[AccessiBob] camera panel: direct connection to the page')
+  }
+})
+
 function send(message: Record<string, unknown>): void {
+  if (OFFSCREEN) {
+    if (message.type === 'accessibob-head') {
+      message.embedded = false // the page draws its own small panel
+      message.status = lastStatus.text
+      message.warn = lastStatus.warn
+      message.paused ??= paused
+      message.gestureName = GESTURE_NAMES[camPrefs.clickGesture]
+      // The panel's preview gets the outline with its picture; positions don't need it
+      delete message.face
+    }
+    sendToPage(message)
+    return
+  }
+  if (port) {
+    if (message.type === 'accessibob-head') {
+      message.embedded = true
+      delete message.face // the panel shows your face itself; no need to send it every frame
+    }
+    port.postMessage(message)
+    return
+  }
   if (targetTabId === undefined) return
   // Let the page warn the user if Chrome has hidden this window (tracking may slow down)
   if (message.type === 'accessibob-head') {
@@ -154,20 +334,44 @@ allowBtn?.addEventListener('click', openGrantWindow)
 
 async function start(): Promise<void> {
   if (GRANT) return grantOnly()
-  const prefs = await getPreferences()
-  camPrefs = { ...DEFAULT_PREFERENCES.camera, ...prefs.camera }
+  // The hidden page can only use Chrome's messaging, so it asks the background for settings
+  const camera = OFFSCREEN
+    ? ((await chrome.runtime.sendMessage({ type: 'accessibob-camera-prefs' }).catch(() => null)) as Partial<CameraPreferences> | null)
+    : (await getPreferences()).camera
+  camPrefs = { ...DEFAULT_PREFERENCES.camera, ...camera }
   updateMeterLabel()
   applyTrackingPrefs()
 
+  setStatus('Starting camera…')
+  // The hidden page can't show Chrome's "allow camera?" question. If the camera
+  // was never allowed, the request may just wait: after 5 s, offer the Allow button.
+  const askTimer = OFFSCREEN
+    ? window.setTimeout(() => setStatus('Camera not allowed yet. Click “Allow camera” (one time only).', true, true), 5000)
+    : undefined
+  let stream: MediaStream
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({
+    stream = await navigator.mediaDevices.getUserMedia({
       video: { width: 640, height: 480, facingMode: 'user' },
       audio: false,
     })
-    video.srcObject = stream
-    await video.play()
+    window.clearTimeout(askTimer)
+    if (lastStatus.needsPermission) setStatus('Starting camera…') // allowed after all
+    // The hidden page reads camera frames directly (a hidden <video> may be paused by Chrome)
+    if (!(OFFSCREEN && canReadFrames())) {
+      video.srcObject = stream
+      await video.play()
+    }
   } catch (err) {
+    window.clearTimeout(askTimer)
     const name = (err as DOMException)?.name
+    if (OFFSCREEN) {
+      setStatus(
+        name === 'NotAllowedError' ? 'Camera not allowed yet. Click “Allow camera” (one time only).' : 'No camera found.',
+        true,
+        name === 'NotAllowedError'
+      )
+      return
+    }
     if (EMBEDDED) {
       // Usually: the extension hasn't been given the camera yet (one-time step),
       // or this website doesn't allow cameras in embedded frames.
@@ -194,6 +398,16 @@ async function start(): Promise<void> {
   }
 
   setStatus('Look at the screen — calibrating…')
+  await loadCenter()
+  if (OFFSCREEN) {
+    if (canReadFrames()) {
+      void readFrames(stream.getVideoTracks()[0])
+    } else {
+      startClock()
+    }
+    watchSpeed()
+    return
+  }
   if (EMBEDDED) {
     targetTabId = await ownTabId()
   } else {
@@ -211,6 +425,18 @@ async function start(): Promise<void> {
 
 /** Run the tracker ~30 times a second, using a worker clock Chrome won't slow down. */
 function startClock(): void {
+  // Embedded in a visible page: run once per new camera frame. No timer, so no
+  // backlog of ticks can build up when a frame takes longer than usual.
+  type FrameVideo = HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number }
+  const v = video as FrameVideo
+  if (EMBEDDED && typeof v.requestVideoFrameCallback === 'function') {
+    const loop = () => {
+      tick()
+      v.requestVideoFrameCallback!(loop)
+    }
+    v.requestVideoFrameCallback(loop)
+    return
+  }
   try {
     const clock = new Worker(new URL('./clock.worker.ts', import.meta.url), { type: 'module' })
     clock.onmessage = () => tick()
@@ -225,7 +451,73 @@ function startClock(): void {
 function tick(): void {
   if (!landmarker || video.readyState < 2 || video.currentTime === lastVideoTime) return
   lastVideoTime = video.currentTime
+  processFrame(video, video.videoWidth, video.videoHeight)
+  if (OFFSCREEN) capturePreview(video, video.videoWidth, video.videoHeight)
+}
 
+// ─── Reading camera frames directly (hidden-page mode) ──────────────────────
+
+type FrameLike = { displayWidth: number; displayHeight: number; close(): void }
+type TrackProcessor = new (init: { track: MediaStreamTrack; maxBufferSize?: number }) => {
+  readable: ReadableStream<FrameLike>
+}
+
+function canReadFrames(): boolean {
+  return typeof (window as unknown as { MediaStreamTrackProcessor?: unknown }).MediaStreamTrackProcessor === 'function'
+}
+
+let frameCanvas: OffscreenCanvas | null = null
+
+/** Every new camera frame, as it arrives. maxBufferSize 1 = always the newest frame, never a backlog. */
+async function readFrames(track: MediaStreamTrack): Promise<void> {
+  const Processor = (window as unknown as { MediaStreamTrackProcessor: TrackProcessor }).MediaStreamTrackProcessor
+  const reader = new Processor({ track, maxBufferSize: 1 }).readable.getReader()
+  for (;;) {
+    const { value: frame, done } = await reader.read()
+    if (done || !frame) break
+    try {
+      if (landmarker) {
+        const w = frame.displayWidth, h = frame.displayHeight
+        if (!frameCanvas) {
+          try {
+            processFrame(frame as unknown as TexImageSource, w, h)
+            capturePreview(frame as unknown as CanvasImageSource, w, h)
+            continue
+          } catch (err) {
+            // Some MediaPipe builds can't read camera frames directly: copy to a canvas instead
+            console.info('[AccessiBob] reading frames through a canvas', err)
+            frameCanvas = new OffscreenCanvas(w, h)
+          }
+        }
+        if (frameCanvas.width !== w) frameCanvas.width = w
+        if (frameCanvas.height !== h) frameCanvas.height = h
+        frameCanvas.getContext('2d')?.drawImage(frame as unknown as CanvasImageSource, 0, 0)
+        processFrame(frameCanvas, w, h)
+        capturePreview(frameCanvas, w, h)
+      }
+    } finally {
+      frame.close()
+    }
+  }
+}
+
+/** If the hidden page is too slow on this computer, go back to the panel in the page. */
+function watchSpeed(): void {
+  let slowSeconds = 0
+  window.setTimeout(() => {
+    window.setInterval(() => {
+      slowSeconds = fps > 0 && fps < 12 ? slowSeconds + 1 : 0
+      if (slowSeconds >= 5) {
+        console.warn(`[AccessiBob] hidden camera page is slow (${fps} fps): switching to the on-page panel`)
+        chrome.runtime.sendMessage({ type: 'accessibob-camera-slow', fps }).catch(() => {})
+        slowSeconds = -1000 // only once
+      }
+    }, 1000)
+  }, 6000) // give it a few seconds to warm up
+}
+
+function processFrame(source: TexImageSource, width: number, height: number): void {
+  if (!landmarker) return
   const now = performance.now()
   frames++
   if (now - fpsSince > 1000) {
@@ -233,11 +525,12 @@ function tick(): void {
     frames = 0
     fpsSince = now
   }
-  const result = landmarker.detectForVideo(video, now)
+  const result = landmarker.detectForVideo(source, now)
   const landmarks = result.faceLandmarks?.[0]
   const blend = result.faceBlendshapes?.[0]?.categories ?? []
 
   if (!landmarks) {
+    lastFace = null // the preview shows just the camera picture
     setStatus('No face found — face the camera, with light in front of you', true)
     overlayCtx?.clearRect(0, 0, overlay.width, overlay.height)
     send({ type: 'accessibob-head', active: true, noFace: true, x: pointer.x, y: pointer.y })
@@ -246,16 +539,18 @@ function tick(): void {
 
   // Face outline: drawn on the preview here, and sent to the page's corner widget
   const face = faceOutline(landmarks)
-  if (overlayCtx) {
-    overlay.width = video.videoWidth
-    overlay.height = video.videoHeight
+  lastFace = face
+  if (overlayCtx && !OFFSCREEN) {
+    // Resizing a canvas reallocates it, so only do it when the size changes
+    if (overlay.width !== width) overlay.width = width
+    if (overlay.height !== height) overlay.height = height
     overlayCtx.clearRect(0, 0, overlay.width, overlay.height)
     // The <video> is mirrored with CSS, so draw unmirrored here and mirror the canvas the same way
     drawFaceOutline(overlayCtx, face, overlay.width, overlay.height, { mirror: false, lineWidth: 3 })
   }
 
   // Eyes: 0 = this person's normal open eyes, 1 = closed (learned, two signals)
-  const aspect = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 4 / 3
+  const aspect = width && height ? width / height : 4 / 3
   const eyes = eyeCloser.update(landmarks, blend, aspect)
 
   // Blinking shifts the eye points the tracker uses, so hold the cursor still
@@ -304,7 +599,8 @@ function tick(): void {
       send({ type: 'accessibob-feedback', text: 'Too slow — blink quicker' })
     }
   } else if (gesture !== 'none') {
-    score = gestureScore(blend, gesture)
+    // Eyebrows: measured against YOUR resting brows (learned in the first second)
+    score = gesture === 'brows' ? browRaiser.update(landmarks, blend, aspect) : gestureScore(blend, gesture)
     clicked = clickTrigger.update(score, threshold, now)
     onset = clickTrigger.onsetTime
     // Opening your mouth (or smiling / raising eyebrows) moves your face a little,
@@ -321,6 +617,10 @@ function tick(): void {
 
   // Cursor (held still during blinks)
   const pose = headPose(landmarks, aspect)
+  if (pose) {
+    poseHistory.push({ t: now, dx: pose.dx, dy: pose.dy })
+    while (poseHistory.length && now - poseHistory[0].t > 3000) poseHistory.shift()
+  }
   if (pose && (now >= holdUntil || !pointer.calibrated)) {
     const pos = pointer.update(pose, camPrefs.cursorSensitivity, now)
     if (!pos) setStatus('Look at the screen — calibrating…')
@@ -330,6 +630,7 @@ function tick(): void {
     }
   }
   if (pointer.calibrated) {
+    keepCenter(now)
     if (fps && fps < 20) setStatus(`Tracking, but slow (${fps} fps) — close other apps or plug in`, true)
     else setStatus(`Tracking ✓  Click: ${GESTURE_NAMES[gesture]}`)
     send({ type: 'accessibob-head', active: true, paused: false, x: pointer.x, y: pointer.y, face, gesture: score, threshold, fps })
@@ -338,8 +639,17 @@ function tick(): void {
   }
   if (clicked) {
     // Click where the cursor was just before the gesture began
-    const at = positionAt((onset ?? now) - 80)
-    send({ type: 'accessibob-click', x: at.x, y: at.y })
+    const start = onset ?? now
+    const at = positionAt(start - 80)
+    // A real click comes from a steady head. People raise their eyebrows when they
+    // look up (e.g. toward the top scroll zone): if the head was moving fast just
+    // before, it wasn't a click.
+    const before = positionAt(start - 400)
+    if (Math.hypot(at.x - before.x, at.y - before.y) > 0.06 || headMovedSince(start) > 0.07) {
+      send({ type: 'accessibob-feedback', text: 'Hold still, then raise your eyebrows' })
+    } else {
+      send({ type: 'accessibob-click', x: at.x, y: at.y })
+    }
   }
 }
 
@@ -352,7 +662,8 @@ function togglePause(): void {
   if (paused) {
     setStatus('Paused — close your eyes for 2 seconds to resume', true)
   } else {
-    pointer.recenter() // re-calibrate when coming back
+    setStatus('Look at the screen — calibrating…')
+    relearnCenter() // re-calibrate when coming back
     history.length = 0
   }
 }
@@ -368,25 +679,36 @@ function updateMeterLabel(): void {
   meterMark.style.left = camPrefs.clickGesture.startsWith('blink') ? '50%' : `${Math.round(camPrefs.mouthThreshold * 100)}%`
 }
 
-recenterBtn.addEventListener('click', () => {
-  pointer.recenter()
+function recenter(): void {
+  relearnCenter()
+  browRaiser.reset()
   history.length = 0
-})
+}
+recenterBtn.addEventListener('click', recenter)
 pauseBtn.addEventListener('click', togglePause)
 
 // Settings changed in the popup (gesture, sensitivity) — apply live
-chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'sync' && changes.camera?.newValue) {
-    camPrefs = { ...camPrefs, ...changes.camera.newValue, enabled: true }
-    updateMeterLabel()
-    applyTrackingPrefs()
-  }
-})
+function applyCameraPrefs(camera: Partial<CameraPreferences>): void {
+  camPrefs = { ...camPrefs, ...camera, enabled: true }
+  updateMeterLabel()
+  applyTrackingPrefs()
+  if (OFFSCREEN) setStatus(lastStatus.text, lastStatus.warn, lastStatus.needsPermission, true) // refresh the gesture name on the page
+}
+if (OFFSCREEN) {
+  // Forwarded by the background (the hidden page can't watch settings itself)
+  chrome.runtime.onMessage.addListener((m: { type?: string; camera?: Partial<CameraPreferences> }) => {
+    if (m?.type === 'accessibob-camera-prefs-changed' && m.camera) applyCameraPrefs(m.camera)
+  })
+} else {
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'sync' && changes.camera?.newValue) applyCameraPrefs(changes.camera.newValue)
+  })
+}
 
 // Closing this window turns head control off
 window.addEventListener('pagehide', () => {
   send({ type: 'accessibob-head', active: false })
-  if (EMBEDDED || GRANT) return
+  if (EMBEDDED || GRANT || OFFSCREEN) return
   chrome.storage.local.remove('cameraWindowId')
   setPreferences({ camera: { ...camPrefs, enabled: false } })
 })

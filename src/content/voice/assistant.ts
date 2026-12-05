@@ -36,10 +36,28 @@ export function greeting(p: string): string {
     : 'Yes? What can I help with?'
 }
 
+const YES = "yes|yeah|yea|yep|yup|ya|sure|ok|okay|do it|go ahead|please|sounds good|open it|go for it|correct|right|that one|alright|all right|of course|absolutely|definitely"
+const NO = "no|nope|nah|never ?mind|cancel|don't|dont|not now|skip|forget it|stop|no thanks|no thank you"
+
+/**
+ * Is this an answer to "Want me to open it?"
+ * Accepts "yes", "yes open it", "yeah sure please" and also "…open it yes":
+ * the mic sometimes joins the end of AccessiBob's own question to the answer.
+ */
 export function yesOrNo(p: string): 'yes' | 'no' | null {
-  if (/^(yes|yeah|yep|yup|ya|sure|ok|okay|do it|go ahead|please|yes please|sounds good|open it|go for it|correct|right|that one|alright|all right|of course)( please| thanks| thank you)?$/.test(p)) return 'yes'
-  if (/^(no|nope|nah|never ?mind|cancel|no thanks|no thank you|don't|dont|not now|skip|forget it|stop)$/.test(p)) return 'no'
+  if (new RegExp(`^(${NO})( please| thanks| thank you)?$`).test(p)) return 'no'
+  if (new RegExp(`^(${YES})( (${YES}|thanks|thank you))*$`).test(p)) return 'yes'
+  // "no, don't" / "no thanks I'm good"
+  if (new RegExp(`^(no|nope|nah)\\b`).test(p) || new RegExp(`\\b(${NO})$`).test(p)) return 'no'
+  // "yes open it", "yeah open grades", "...want me to open it yes"
+  // (start-of-phrase only for short answers: AccessiBob's own reply could start with "Sure, …")
+  if ((p.split(' ').length <= 5 && new RegExp(`^(yes|yeah|yea|yep|yup|sure|okay|ok)\\b`).test(p)) || new RegExp(`\\b(yes|yeah|yep|yup|yes please|sure|okay|ok|go ahead|do it)$`).test(p)) return 'yes'
   return null
+}
+
+/** Sounds like a question or request someone would ask AccessiBob, even without "Hey Bob". */
+export function soundsLikeAsking(p: string): boolean {
+  return /^(what|what's|whats|where|where's|wheres|when|when's|how|who|whose|why|which|can|could|would|is|are|am|do|does|did|should|will|was|were|tell me|show me|find|help me|explain|i need|i want|i can't|i cant|i don't|i dont|take me|open|read|summarize|is there|are there)\b/.test(p)
 }
 
 // ─── Conversation memory (C1): last 3 exchanges ─────────────────────────────
@@ -238,8 +256,8 @@ export async function ask(question: string, reply: Say, note: Note): Promise<voi
   const gen = ++askGen
   const snap = buildSnapshot()
   const userText = `${snap.text}\n\nQUESTION: ${question}`
-  console.debug('[AccessiBob] sent to Gemini:\n' + userText)
-  note('Thinking…')
+  console.info('[AccessiBob] sent to Gemini:\n' + userText)
+  note(`Thinking about “${clip(question, 60)}”…`)
 
   let res: AskResponse
   try {
@@ -256,7 +274,7 @@ export async function ask(question: string, reply: Say, note: Note): Promise<voi
   } catch {
     return reply({ text: FAIL_TEXT.failed })
   }
-  console.debug(`[AccessiBob] ${res.model} replied:`, answer)
+  console.info(`[AccessiBob] ${res.model} replied:`, answer)
 
   // ── Safeguards ──
   let text = answer.say.trim()

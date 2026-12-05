@@ -18,6 +18,7 @@ export default defineConfig({
       // Pages not listed in manifest.json must be added here to be built
       input: {
         camera: 'src/camera/index.html',
+        preview: 'src/camera/preview.html',
       },
     },
   },

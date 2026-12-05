@@ -1,76 +1,62 @@
+// Bob's suggested settings after setup. Every tool can be switched before saving.
+// Styled to match the team's art (bobTheme).
+
 import { useState } from 'react'
-import { Toggle, Button, InlineNotification } from '@carbon/react'
 import { type Recommendation } from '../shared/watsonxRecommend'
 import { setPreferences } from '../shared/storage'
 import { markOnboardingComplete } from '../shared/onboarding'
+import { BOB_CSS } from './bobTheme'
 
 interface RecommendationProps {
   recommendation: Recommendation
   onDone: () => void
 }
 
-interface ToggleState {
-  magnet: boolean
-  tts: boolean
-  highContrast: boolean
-  simplify: boolean
-  voiceCommands: boolean
-  dictation: boolean
-  captions: boolean
-  transcript: boolean
-  camera: boolean
-}
+type Key = 'camera' | 'voiceCommands' | 'dictation' | 'magnet' | 'tts' | 'highContrast' | 'simplify'
+
+const ROWS: { key: Key; name: string; hint: string }[] = [
+  { key: 'camera', name: 'Head control', hint: 'Your head moves the cursor; eyebrows click' },
+  { key: 'voiceCommands', name: 'Voice commands', hint: '“Scroll down”, “Hey Bob, …”' },
+  { key: 'dictation', name: 'Type by talking', hint: 'Speak into text boxes' },
+  { key: 'magnet', name: 'Magnet cursor', hint: 'Snaps to the nearest button' },
+  { key: 'tts', name: 'Read aloud', hint: 'A button to read the page' },
+  { key: 'highContrast', name: 'High contrast', hint: 'Stronger colors' },
+  { key: 'simplify', name: 'Simplify pages', hint: 'Hide clutter' },
+]
 
 export default function Recommendation({ recommendation, onDone }: RecommendationProps) {
   const rec = recommendation
-
-  const [toggles, setToggles] = useState<ToggleState>({
+  const [on, setOn] = useState<Record<Key, boolean>>({
+    camera: rec.camera.enabled,
+    voiceCommands: rec.voice.commandsEnabled,
+    dictation: rec.voice.dictationEnabled,
     magnet: rec.pointer.magnetEnabled,
     tts: rec.reading.ttsEnabled,
     highContrast: rec.reading.contrast !== 'normal',
     simplify: rec.reading.simplifyEnabled,
-    voiceCommands: rec.voice.commandsEnabled,
-    dictation: rec.voice.dictationEnabled,
-    captions: rec.video.captionsEnabled,
-    transcript: rec.video.transcriptEnabled,
-    camera: rec.camera.enabled,
   })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  function toggle(key: keyof ToggleState) {
-    setToggles((prev) => ({ ...prev, [key]: !prev[key] }))
-  }
-
   async function handleSave() {
+    if (saving) return
     setSaving(true)
     setError(null)
     try {
       await setPreferences({
-        pointer: {
-          ...rec.pointer,
-          magnetEnabled: toggles.magnet,
-        },
+        pointer: { ...rec.pointer, magnetEnabled: on.magnet || on.camera },
         reading: {
           ...rec.reading,
-          ttsEnabled: toggles.tts,
-          contrast: toggles.highContrast ? (rec.reading.contrast === 'dark' ? 'dark' : 'high') : 'normal',
-          simplifyEnabled: toggles.simplify,
+          ttsEnabled: on.tts,
+          contrast: on.highContrast ? (rec.reading.contrast === 'dark' ? 'dark' : 'high') : 'normal',
+          simplifyEnabled: on.simplify,
         },
-        voice: {
-          commandsEnabled: toggles.voiceCommands,
-          dictationEnabled: toggles.dictation,
-        },
-        video: {
-          ...rec.video,
-          captionsEnabled: toggles.captions,
-          transcriptEnabled: toggles.transcript,
-        },
-        camera: {
-          ...rec.camera,
-          enabled: toggles.camera,
-        },
+        voice: { ...rec.voice, commandsEnabled: on.voiceCommands, dictationEnabled: on.dictation },
+        video: { ...rec.video, captionsEnabled: false, transcriptEnabled: false },
+        camera: { ...rec.camera, enabled: on.camera },
       })
+      // The home screen's Microphone / Camera envelopes match what was chosen
+      await chrome.storage.local.set({ useMic: on.voiceCommands, useCam: on.camera })
       await markOnboardingComplete()
       onDone()
     } catch {
@@ -80,110 +66,35 @@ export default function Recommendation({ recommendation, onDone }: Recommendatio
   }
 
   return (
-    <div style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      <div>
-        <h1 className="cds--productive-heading-03" style={{ color: '#003B71' }}>
-          Your recommended settings
-        </h1>
-        <p className="cds--body-short-01" style={{ marginTop: '8px', color: '#57606a' }}>
-          {rec.summary}
-        </p>
-        <p className="cds--label" style={{ marginTop: '8px', color: '#57606a' }}>
-          Review and adjust each setting below before saving.
-        </p>
+    <div className="bob-screen">
+      <style>{BOB_CSS}</style>
+      <div className="bob-card">
+        <img className="bob-head" src="/ui/bob-large.png" alt="" />
+        <h1 className="bob-title">Here's my plan for you</h1>
+        <p className="bob-summary">{rec.summary}</p>
+        <div role="list">
+          {ROWS.map((r) => (
+            <div className="bob-row" role="listitem" key={r.key}>
+              <span className="bob-row-name" id={`row-${r.key}`}>
+                {r.name}
+                <span className="bob-row-hint">{r.hint}</span>
+              </span>
+              <button
+                type="button"
+                className="bob-switch"
+                role="switch"
+                aria-checked={on[r.key]}
+                aria-labelledby={`row-${r.key}`}
+                onClick={() => setOn((o) => ({ ...o, [r.key]: !o[r.key] }))}
+              />
+            </div>
+          ))}
+        </div>
+        {error && <p className="bob-error" role="alert">{error}</p>}
+        <button type="button" className="bob-go" aria-disabled={saving} onClick={handleSave}>
+          <span aria-hidden="true">▶</span> {saving ? 'Saving…' : 'Save'}
+        </button>
       </div>
-
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-        <Toggle
-          id="toggle-magnet"
-          labelText="Magnetic click targets"
-          labelA="Off"
-          labelB="On"
-          toggled={toggles.magnet}
-          onToggle={() => toggle('magnet')}
-        />
-        <Toggle
-          id="toggle-tts"
-          labelText="Text-to-speech"
-          labelA="Off"
-          labelB="On"
-          toggled={toggles.tts}
-          onToggle={() => toggle('tts')}
-        />
-        <Toggle
-          id="toggle-contrast"
-          labelText="High contrast"
-          labelA="Off"
-          labelB="On"
-          toggled={toggles.highContrast}
-          onToggle={() => toggle('highContrast')}
-        />
-        <Toggle
-          id="toggle-simplify"
-          labelText="Simplify page layout"
-          labelA="Off"
-          labelB="On"
-          toggled={toggles.simplify}
-          onToggle={() => toggle('simplify')}
-        />
-        <Toggle
-          id="toggle-voice"
-          labelText="Voice navigation commands"
-          labelA="Off"
-          labelB="On"
-          toggled={toggles.voiceCommands}
-          onToggle={() => toggle('voiceCommands')}
-        />
-        <Toggle
-          id="toggle-dictation"
-          labelText="Voice dictation"
-          labelA="Off"
-          labelB="On"
-          toggled={toggles.dictation}
-          onToggle={() => toggle('dictation')}
-        />
-        <Toggle
-          id="toggle-captions"
-          labelText="Video captions"
-          labelA="Off"
-          labelB="On"
-          toggled={toggles.captions}
-          onToggle={() => toggle('captions')}
-        />
-        <Toggle
-          id="toggle-transcript"
-          labelText="Video transcript panel"
-          labelA="Off"
-          labelB="On"
-          toggled={toggles.transcript}
-          onToggle={() => toggle('transcript')}
-        />
-        <Toggle
-          id="toggle-camera"
-          labelText="Hands-free camera controls"
-          labelA="Off"
-          labelB="On"
-          toggled={toggles.camera}
-          onToggle={() => toggle('camera')}
-        />
-      </div>
-
-      {error && (
-        <InlineNotification
-          kind="error"
-          title="Error"
-          subtitle={error}
-          lowContrast
-        />
-      )}
-
-      <Button
-        onClick={handleSave}
-        disabled={saving}
-        style={{ width: '100%' }}
-      >
-        {saving ? 'Saving…' : 'Save my settings'}
-      </Button>
     </div>
   )
 }

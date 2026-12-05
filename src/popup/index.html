@@ -6,7 +6,9 @@
     <title>AccessiBob</title>
     <style>
       * { box-sizing: border-box; margin: 0; padding: 0; }
-      body { width: 360px; min-height: 500px; font-family: -apple-system, "Segoe UI", system-ui, sans-serif; }
+      body { width: 380px; min-height: 500px; font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
+        /* a soft sky behind Bob's frame (matches the art), instead of plain white corners */
+        background: radial-gradient(circle at 20% 12%, #ffffff 0 18%, transparent 19%), radial-gradient(circle at 85% 88%, #f3fbe9 0 16%, transparent 17%), linear-gradient(180deg, #d6ebff 0%, #e9f5ff 55%, #e2f7df 100%); }
       /* Carbon's header is position: fixed, which covers the tab bar in a popup */
       .cds--header { position: relative !important; }
     </style>

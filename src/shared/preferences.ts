@@ -82,7 +82,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   },
   camera: {
     enabled: false,
-    clickGesture: 'mouth',
+    clickGesture: 'brows',
     blinkDwellMs: 400,
     cursorSensitivity: 1.0,
     mouthThreshold: 0.5,

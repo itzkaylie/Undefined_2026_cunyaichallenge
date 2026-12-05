@@ -25,6 +25,8 @@ export default function HandsFreeTab() {
   function startHeadControl() {
     // Head control works best with the magnet on (big targets, no precise aim needed).
     // Turning it on shows the camera panel in the corner of the page you're viewing.
+    // Forget the saved "straight ahead": you may be sitting differently now.
+    chrome.storage.local.remove('headCenter')
     if (!p.magnetEnabled) {
       updatePrefs({ pointer: { ...p, magnetEnabled: true }, camera: { ...c, enabled: true } })
     } else {
@@ -82,9 +84,9 @@ export default function HandsFreeTab() {
                 value={c.clickGesture}
                 onChange={(e) => setCamera({ clickGesture: e.target.value as ClickGesture })}
               >
+                <SelectItem value="brows" text="Raising your eyebrows" />
                 <SelectItem value="mouth" text="Opening your mouth" />
                 <SelectItem value="smile" text="Smiling" />
-                <SelectItem value="brows" text="Raising your eyebrows" />
                 <SelectItem value="blink2" text="Blinking twice" />
                 <SelectItem value="blink3" text="Blinking three times" />
                 <SelectItem value="none" text="Dwell only (no gesture)" />

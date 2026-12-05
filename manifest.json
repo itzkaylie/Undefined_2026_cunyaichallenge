@@ -32,7 +32,9 @@
     "activeTab",
     "storage",
     "tabs",
-    "scripting"
+    "scripting",
+    "offscreen",
+    "tts"
   ],
   "host_permissions": [
     "https://generativelanguage.googleapis.com/*",
@@ -44,7 +46,9 @@
     {
       "resources": [
         "assets/*",
-        "src/camera/index.html"
+        "src/camera/index.html",
+        "src/camera/preview.html",
+        "ui/*"
       ],
       "matches": [
         "<all_urls>"

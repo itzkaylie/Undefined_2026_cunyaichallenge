@@ -158,10 +158,11 @@ function ensureRing(): HTMLDivElement {
     position: 'fixed',
     zIndex: '2147483645',
     pointerEvents: 'none', // never block the click it is helping with
-    border: '3px solid #FFC72C',
-    outline: '2px solid #003B71', // two colours so it shows on light and dark pages
-    borderRadius: '6px',
-    boxShadow: '0 0 0 6px rgba(255, 199, 44, 0.25)',
+    // Team design: a thick, glowing yellow ring around the button Bob is on.
+    // A thin dark inner line keeps it visible on yellow or white pages.
+    border: '5px solid #FFC72C',
+    borderRadius: '14px',
+    boxShadow: '0 0 0 3px rgba(255, 199, 44, 0.35), 0 0 18px 4px rgba(255, 199, 44, 0.55), inset 0 0 0 1px rgba(0, 59, 113, 0.35)',
     transition: 'top 80ms, left 80ms, width 80ms, height 80ms',
     display: 'none',
     overflow: 'hidden',
@@ -188,7 +189,7 @@ function drawRing(): void {
     return
   }
   const r = el.getBoundingClientRect()
-  const pad = 4
+  const pad = 6
   const box = ensureRing()
   Object.assign(box.style, {
     display: 'block',

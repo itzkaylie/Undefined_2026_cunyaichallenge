@@ -2,13 +2,14 @@ import React, { useEffect, useState } from 'react'
 import ReactDOM from 'react-dom/client'
 import '@carbon/react/index.scss'
 import { PreferencesProvider } from '../shared/PreferencesContext'
-import { hasCompletedOnboarding } from '../shared/onboarding'
+import { hasCompletedOnboarding, markOnboardingComplete } from '../shared/onboarding'
 import Popup from './popup'
+import Home from './Home'
 import Onboarding from './Onboarding'
 import Recommendation from './Recommendation'
 import { type Recommendation as RecommendationType } from '../shared/watsonxRecommend'
 
-type Screen = 'loading' | 'onboarding' | 'recommendation' | 'main'
+type Screen = 'loading' | 'onboarding' | 'recommendation' | 'main' | 'settings'
 
 function App() {
   const [screen, setScreen] = useState<Screen>('loading')
@@ -31,7 +32,7 @@ function App() {
           setRecommendation(rec)
           setScreen('recommendation')
         }}
-        onSkip={() => setScreen('main')}
+        onSkip={() => { void markOnboardingComplete(); setScreen('main') }}
       />
     )
   }
@@ -47,7 +48,9 @@ function App() {
 
   return (
     <PreferencesProvider>
-      <Popup />
+      {screen === 'settings'
+        ? <Popup onBack={() => setScreen('main')} />
+        : <Home onMoreSettings={() => setScreen('settings')} />}
     </PreferencesProvider>
   )
 }
