@@ -7,6 +7,7 @@
 
 import { movePointer, clickAtPointer, getSnappedTarget } from './pointerAssist'
 import { drawFaceOutline } from '../../camera/headMath'
+import { answerOfferByGesture } from '../voice'
 
 const CURSOR_ID = 'accessibob-head-cursor'
 const WIDGET_ID = 'accessibob-face-widget'
@@ -246,6 +247,11 @@ function onHead(msg: HeadMessage): void {
 }
 
 function onClick(msg: { x?: number; y?: number }): void {
+  // AccessiBob just asked "Want me to open it?" → the click gesture means yes
+  if (answerOfferByGesture()) {
+    showLabel('Yes ✓')
+    return
+  }
   // Click where the cursor was when the gesture started (sent by the camera window)
   if (msg.x !== undefined && msg.y !== undefined) {
     movePointer(msg.x * innerWidth, msg.y * innerHeight)

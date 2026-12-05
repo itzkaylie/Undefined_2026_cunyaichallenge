@@ -102,6 +102,43 @@ export function showMessage(text: string, ms = 4000): void {
   }, ms)
 }
 
+/**
+ * Yes / No buttons while AccessiBob waits for an answer ("Want me to open it?").
+ * The badge itself ignores the mouse; only these buttons can be clicked.
+ */
+export function showOfferButtons(open: boolean, onYes: () => void, onNo: () => void): void {
+  document.getElementById('accessibob-offer-buttons')?.remove()
+  if (!open) return
+  const box = ensureBadge()
+  const row = document.createElement('div')
+  row.id = 'accessibob-offer-buttons'
+  Object.assign(row.style, { display: 'flex', gap: '8px', marginTop: '4px', pointerEvents: 'auto' })
+  const make = (text: string, primary: boolean, act: () => void) => {
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.textContent = text
+    Object.assign(b.style, {
+      flex: '1',
+      padding: '8px 10px',
+      minHeight: '36px',
+      borderRadius: '6px',
+      border: '2px solid #FFC72C',
+      background: primary ? '#FFC72C' : 'transparent',
+      color: primary ? '#003B71' : '#ffffff',
+      font: '700 14px -apple-system, "Segoe UI", system-ui, sans-serif',
+      cursor: 'pointer',
+    } as Partial<CSSStyleDeclaration>)
+    b.addEventListener('click', (e) => {
+      e.stopPropagation()
+      row.remove()
+      act()
+    })
+    return b
+  }
+  row.append(make('Yes', true, onYes), make('No', false, onNo))
+  box.appendChild(row)
+}
+
 export function removeBadge(): void {
   window.clearTimeout(messageTimer)
   document.getElementById(BADGE_ID)?.remove()

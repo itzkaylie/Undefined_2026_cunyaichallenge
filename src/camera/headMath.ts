@@ -10,10 +10,12 @@ export interface Landmark { x: number; y: number }
 export interface HeadPose { dx: number; dy: number }
 export interface BlendshapeCategory { categoryName: string; score: number }
 
-// MediaPipe Face Mesh landmark indices. Using MANY points (not just 3) cuts
-// jitter by ~30%: nose = 6 points around the tip, centre = 4 eye corners,
+// MediaPipe Face Mesh landmark indices. Using several points (not just 3)
+// cuts jitter: nose = tip and the bridge just above it, centre = 4 eye corners,
 // scale + tilt = the two outer eye corners (widest, steadiest baseline).
-const NOSE_PTS = [1, 4, 5, 2, 19, 94]
+// (Points BELOW the nose tip are left out: they move with the upper lip,
+// so opening your mouth used to move the cursor.)
+const NOSE_PTS = [1, 4, 5, 195]
 const EYE_PTS = [33, 133, 362, 263]
 const LEFT_EYE_OUTER = 33
 const RIGHT_EYE_OUTER = 263

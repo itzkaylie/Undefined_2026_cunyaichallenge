@@ -14,6 +14,8 @@ export interface ReadingPreferences {
 export interface VoicePreferences {
   commandsEnabled: boolean
   dictationEnabled: boolean
+  talkBack?: boolean   // say replies out loud ("Scrolling down", answers from Ask AccessiBob)
+  askAi?: boolean      // "Hey Bob, …" questions answered by Gemini (needs a key in Settings)
 }
 
 export interface VideoPreferences {
@@ -70,6 +72,8 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   voice: {
     commandsEnabled: false,
     dictationEnabled: false,
+    talkBack: true,
+    askAi: true,
   },
   video: {
     captionsEnabled: false,

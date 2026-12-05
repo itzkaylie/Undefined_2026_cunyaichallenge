@@ -28,7 +28,14 @@ const SITE_SHORTCUTS: Record<string, string> = {
 
 export const HELP_TEXT =
   'Try: "scroll down", "scroll up", "go back", "click [link name]", ' +
-  '"go to cuny.edu", "read page", "stop reading".'
+  '"go to cuny.edu", "read page", "stop reading". ' +
+  'Or ask a question: "Hey Bob, when is this due?"'
+
+/** When Ask AccessiBob is on, phrases the commands can't handle go to the AI instead. */
+let aiOn = false
+export function setAiAvailable(on: boolean): void {
+  aiOn = on
+}
 
 /** Lowercase, drop punctuation, collapse spaces. */
 function normalize(text: string): string {
@@ -41,7 +48,7 @@ function normalize(text: string): string {
 
 // ─── Clicking things by name ────────────────────────────────────────────────
 
-const CLICKABLE_SELECTOR = [
+export const CLICKABLE_SELECTOR = [
   'a[href]',
   'button',
   'input[type="submit"]',
@@ -56,7 +63,7 @@ const CLICKABLE_SELECTOR = [
   '[role="option"]',
 ].join(',')
 
-function isVisible(el: HTMLElement): boolean {
+export function isVisible(el: HTMLElement): boolean {
   if (el.closest('[id^="accessibob-"]')) return false // skip our own UI
   const rect = el.getBoundingClientRect()
   if (rect.width === 0 || rect.height === 0) return false
@@ -117,11 +124,11 @@ function flash(el: HTMLElement): void {
   window.setTimeout(() => { el.style.outline = prev }, 800)
 }
 
-function clickByName(name: string): string {
+function clickByName(name: string): string | null {
   const target = normalize(name)
   if (!target) return 'Say "click" and then the name of a link or button.'
   const el = findBestMatch(target)
-  if (!el) return `Couldn't find "${name}" on this page.`
+  if (!el) return aiOn ? null : `Couldn't find "${name}" on this page.` // the AI may work out what they meant
   el.scrollIntoView({ block: 'center', behavior: 'smooth' })
   flash(el)
   el.focus({ preventScroll: true })
@@ -194,6 +201,10 @@ export function runCommand(phrase: string): string | null {
   }
   if (/^(help|show commands|what can i say)$/.test(p)) {
     return HELP_TEXT
+  }
+  // "What is this?" about the thing the head cursor or mouse is on → the AI answers
+  if (aiOn && /^(what is (this|that)|what's (this|that)|what s (this|that)|what does (this|that) (mean|say|do))$/.test(p)) {
+    return null
   }
 
   // "click" on its own: click whatever the pointer is on (point + speak)

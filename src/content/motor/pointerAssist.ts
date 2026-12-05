@@ -312,6 +312,11 @@ function requestUpdate(): void {
 
 /** Feed a pointer position from any source (mouse events or the camera). */
 /** The button/link the pointer is currently snapped to (for drawing the head cursor). */
+/** Where the mouse or head cursor is (x = -1 if it hasn't moved yet). */
+export function getPointer(): { x: number; y: number } {
+  return { x: pointerX, y: pointerY }
+}
+
 export function getSnappedTarget(): HTMLElement | null {
   return prefs && snapped && document.contains(snapped) ? snapped : null
 }

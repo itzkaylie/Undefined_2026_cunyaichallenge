@@ -41,6 +41,7 @@ const blinkTrigger = new MultiBlinkTrigger(2)
 const eyeCloser = new EyeCloser()
 let holdUntil = 0 // the cursor holds still during blinks (blinking shifts the eye points)
 let eyesRaisedSince: number | null = null
+let gestureHoldSince: number | null = null
 let frames = 0
 let fps = 0
 let fpsSince = 0
@@ -306,6 +307,15 @@ function tick(): void {
     score = gestureScore(blend, gesture)
     clicked = clickTrigger.update(score, threshold, now)
     onset = clickTrigger.onsetTime
+    // Opening your mouth (or smiling / raising eyebrows) moves your face a little,
+    // so hold the cursor still while the gesture happens. Capped at 1.2 s so
+    // talking can't freeze the cursor for long.
+    if (score > threshold * 0.5) {
+      gestureHoldSince ??= now
+      if (now - gestureHoldSince < 1200) holdUntil = Math.max(holdUntil, now + 200)
+    } else {
+      gestureHoldSince = null
+    }
   }
   meterFill.style.width = `${Math.round(score * 100)}%`
 
