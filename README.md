@@ -10,7 +10,7 @@ Team Undefined · CUNY AI Innovation Challenge 2026</p>
 
 ---
 
-## What it does
+## What it does 
 
 For students with tremors, limited hand use, paralysis and similar conditions, every click on CUNYfirst, Brightspace or a course page costs time and energy. AccessiBob lets you browse with your head and voice instead of your hands:
 
